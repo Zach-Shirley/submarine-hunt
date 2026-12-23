@@ -53,7 +53,15 @@ export function moments(w: World): Moment[] {
   const keep: Moment[] = [];
   for (const m of out) {
     const p = keep[keep.length - 1];
-    if (p && p.tone === m.tone && m.t - p.t < 14 && p.text.slice(0, 16) === m.text.slice(0, 16)) continue;
+    if (
+      p &&
+      p.tone === m.tone &&
+      m.t - p.t < 14 &&
+      (m.tone === 'bone' ? p.text === m.text : p.text.slice(0, 16) === m.text.slice(0, 16))
+    )
+      continue;
+    // Lost you, then heard you again in the same breath: only the second matters
+    if (p && p.text.includes('lost you') && m.tone === 'red' && m.t - p.t < 4) keep.pop();
     keep.push(m);
   }
   return keep;
@@ -64,8 +72,8 @@ export function verdict(w: World): string {
     end = w.t;
   if (w.result?.won) {
     if (!w.fixes && w.firstHeard < 0) return 'They never knew you were there.';
-    if (!w.fixes) return 'They heard something, but they never worked out where you were.';
-    return `They pinned you down ${w.fixes === 1 ? 'once' : `${w.fixes} times`}, and you got away.`;
+    if (!w.fixes) return 'They heard something and searched, but they never pinned you down.';
+    return `They pinned you down ${w.fixes === 1 ? 'once' : w.fixes === 2 ? 'twice' : `${w.fixes} times`}, and you got away.`;
   }
   const cause = [...m].reverse().find((q) => q.tone === 'red' && q.why && end - q.t < 900);
   if (w.you.sunk && cause) return `It began at ${clock(cause.t)}. ${cause.text}`;

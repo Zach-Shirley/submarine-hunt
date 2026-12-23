@@ -37,6 +37,7 @@ let screen: Screen = 'title',
   mode: View = 'room',
   before: View = 'room',
   rate = 0,
+  calmed = -99,
   paused = false,
   now = 0,
   acc = 0,
@@ -118,13 +119,16 @@ addEventListener('resize', resize);
 // --- Pages
 const levelPick = (of?: Mission) =>
     `<div class="seg" role="group" aria-label="Difficulty">${(Object.keys(LEVELS) as LevelId[]).map((l) => `<button data-level="${l}" aria-pressed="${l === save.level}">${LEVELS[l].name}</button>`).join('')}</div><p class="note">${LEVELS[save.level].note}${save.level === 'easy' ? ' Your crew also warns you when they hear you.' : ''}${save.level !== 'hard' ? '' : of?.foes.some((f) => f.hard) ? ' This mission also has one more warship than the briefing says.' : of ? '' : ' Two missions have an extra warship.'}</p>`,
-  seals = (bits: number) =>
+  seals = (bits: number, words = false) =>
     `<span class="seals">${[
       [ICONS.done, 'Mission done'],
       [ICONS.unseen, 'Never pinned down'],
       [ICONS.hull, 'Hull above 75%'],
     ]
-      .map(([i, t], k) => `<span class="seal${bits & (1 << k) ? ' got' : ''}" title="${t}">${i}</span>`)
+      .map(
+        ([i, t], k) =>
+          `<span class="seal${bits & (1 << k) ? ' got' : ''}" title="${t}">${i}${words ? `<small>${t}</small>` : ''}</span>`,
+      )
       .join('')}</span>`;
 function show(s: Screen, html = '', cls = '') {
   screen = s;
@@ -242,7 +246,7 @@ function help() {
   <p>A <b>ping</b> is a loud pulse that echoes off everything. You see them all, and they all hear it.</p>
   <p><b>Torpedoes</b> run to where the target should be, then listen for it. The number on the button is your chance to hit.</p>
   <p><b>Hiding:</b> the cold line, the seabed, wrecks and ice all help. A warship cannot find what is straight below it.</p>
-  <h3>Keys</h3><p class="keys"><kbd>A</kbd><kbd>D</kbd> turn <kbd>W</kbd><kbd>S</kbd> speed <kbd>R</kbd><kbd>F</kbd> up and down <kbd>Space</kbd> ping <kbd>Enter</kbd> fire <kbd>Q</kbd> decoy <kbd>Tab</kbd> next target <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views <kbd>T</kbd> time <kbd>P</kbd> pause <kbd>M</kbd> mute</p>
+  <h3>Keys</h3><p class="keys"><span><kbd>A</kbd><kbd>D</kbd> turn</span> <span><kbd>W</kbd><kbd>S</kbd> speed</span> <span><kbd>R</kbd><kbd>F</kbd> up and down</span> <span><kbd>Space</kbd> ping</span> <span><kbd>Enter</kbd> fire</span> <span><kbd>Q</kbd> decoy</span> <span><kbd>Tab</kbd> next target</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views</span> <span><kbd>T</kbd> time</span> <span><kbd>P</kbd> pause</span> <span><kbd>M</kbd> mute</span></p>
   <p>With a mouse or a finger: tap the chart to steer there, tap a cloud to choose it, drag the depth column, drag the view to look around.</p>`);
 }
 function options() {
@@ -315,6 +319,13 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   strip.clear();
   setView('room');
   if (!m.teach) note(m.tip, 'bone', 9);
+  if (m.id === 'cold-water')
+    coach.once(
+      'dive',
+      'To dive, tap the depth column beside the chart, below the dashed line marked Cold. Then tap the chart to steer and choose a speed.',
+      now + 6,
+      'depth',
+    );
   refresh();
 }
 function finish() {
@@ -336,7 +347,7 @@ function finish() {
   show(
     'after',
     `<section class="story"><h2>${won ? 'Mission complete' : w.you.sunk ? 'Boat lost' : 'Mission failed'}</h2><p class="verdict">${esc(verdict(w))}</p>
-    <div class="result">${seals(bits)}<span>${w.fired ? `${w.hits} of ${w.fired} torpedoes hit` : 'No torpedoes fired'}<br>${clock(w.t)} at sea, hull ${Math.round(w.you.hull)}%</span></div>
+    <div class="result">${seals(bits, true)}<span>${w.fired ? `${w.hits} of ${w.fired} torpedoes hit` : 'No torpedoes fired'}<br>${clock(w.t)} at sea, hull ${Math.round(w.you.hull)}%</span></div>
     <h3>How it happened</h3><ol>${list.map((m, k) => `<li><button data-t="${m.t}" class="${m.tone}" data-k="${k}"><time>${clock(m.t)}</time><span>${esc(m.text)}${m.why ? `<i>${esc(m.why)}</i>` : ''}</span></button></li>`).join('')}</ol>
     <div class="row">${next ? `<button class="main" data-mission="${MISSIONS[i + 1].id}">Next: ${MISSIONS[i + 1].name}</button><button data-do="retry">Again</button>` : `<button class="main" data-do="retry">Try again</button>`}<button data-do="${i < 0 ? 'title' : 'missions'}">${i < 0 ? 'Title' : 'Missions'}</button></div></section>
     <section class="replay"><div class="stagemap"><canvas></canvas><p class="key"><span style="color:${TEAL}">What you knew</span><span style="color:${RED}">What they knew</span><span style="color:${AMBER}">Your noise</span></p></div>
@@ -574,6 +585,8 @@ function drag(
     gap = 0;
   el.addEventListener('pointerdown', (e) => {
     audio.start();
+    // Buttons lie on top of the picture: a press on one of them is not a drag
+    if ((e.target as HTMLElement).closest('button')) return;
     el.setPointerCapture(e.pointerId);
     p.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (p.size === 1) far = 0;
@@ -689,8 +702,13 @@ function hear(e: Event) {
         : wrap(e.b - w.you.h),
     s = e.size ?? 0.5,
     easy = w.level.id === 'easy';
-  if (URGENT.has(e.kind) && rate && !(e.kind === 'contact' && w.contacts.size > 4)) {
+  // Danger brings time back to normal. Pings from far away do not: some warships ping all the time
+  if (
+    rate &&
+    (e.kind === 'foeping' ? s > 0.75 && now - calmed > 40 : URGENT.has(e.kind) && !(e.kind === 'contact' && w.contacts.size > 1))
+  ) {
     rate = 0;
+    calmed = now;
     refresh();
   }
   const arc = (color: string, text?: string, size = s) => {
@@ -725,7 +743,7 @@ function hear(e: Event) {
       audio.play('ping');
       coach.once(
         'ping',
-        'They heard that too. Turn before you do anything else: two fixes in a row tell them your course and speed.',
+        'They heard that too. Turn now: if they find you twice on the same course, they can work out where you will be next.',
         now,
       );
       break;
@@ -735,7 +753,7 @@ function hear(e: Event) {
       audio.play('foeping', s, rel);
       coach.once(
         'foeping',
-        'That was their ping. If the echo comes back from you, they know where you are. Point your bow or stern at them to give a weaker echo, or get below the cold line.',
+        'That was their ping. If the echo comes back from you, they know where you are. Point your nose or tail at them to give a weaker echo, or get below the cold line.',
         now,
       );
       break;
@@ -842,7 +860,7 @@ function refresh() {
   const noisy = w.heardAt();
   put(
     '.read',
-    `<span><b>${Math.round(y.depth)}</b> m deep</span><span><b>${degrees(y.h)}°</b> ${wind(y.h)}</span><span class="amb">Heard from <b>${far(noisy)}</b></span><span class="${y.hull < 40 ? 'bad' : ''}">Hull <b>${Math.max(0, Math.round(y.hull))}%</b></span>`,
+    `<span><b>${Math.round(y.depth)}</b> m deep</span><span><b>${degrees(y.h)}°</b> ${wind(y.h)}</span><span class="amb">Noise reaches <b>${far(noisy)}</b></span><span class="${y.hull < 40 ? 'bad' : ''}">Hull <b>${Math.max(0, Math.round(y.hull))}%</b></span>`,
   );
   const wait = Math.ceil(8 - (w.t - w.pingAt));
   $('.ping').classList.toggle('off', wait > 0);
@@ -861,7 +879,7 @@ function refresh() {
   f.classList.toggle('off', !ready || !c);
   f.classList.toggle('good', ready > 0 && odds >= 60);
   put('.fire i', s);
-  put('.fire em', c && w.left ? `${odds}%` : '');
+  put('.fire em', c && w.left ? `${odds}%<small>chance</small>` : '');
   $('[data-do=centre]').hidden = chart.auto;
   // The guide
   const t = coach.text,
@@ -871,7 +889,7 @@ function refresh() {
     k.hidden = !t;
     k.textContent = t;
     for (const e of hud.querySelectorAll('.lit')) e.classList.remove('lit');
-    const m = { gear: '.gear', chart: '.sheetmap', time: '.time', fire: '.fire' }[coach.show];
+    const m = { gear: '.gear', chart: '.sheetmap', time: '.time', fire: '.fire', depth: '.depth' }[coach.show];
     if (m) $(m, hud).classList.add('lit');
   }
 }

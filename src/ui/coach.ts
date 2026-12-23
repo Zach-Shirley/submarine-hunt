@@ -18,6 +18,7 @@ export class Coach {
   private tips = new Set<string>();
   private tip = '';
   private tipT = 0;
+  private tipShow = '';
   constructor(teach: boolean, touch: boolean) {
     this.on = teach;
     this.touch = touch;
@@ -64,10 +65,11 @@ export class Coach {
     },
   ];
   /** Explains something the first time it happens. */
-  once(id: string, text: string, now: number) {
+  once(id: string, text: string, now: number, show = '') {
     if (this.on || this.tips.has(id)) return;
     this.tips.add(id);
     this.tip = text;
+    this.tipShow = show;
     this.tipT = now + 11;
   }
   update(w: World, now: number) {
@@ -93,7 +95,7 @@ export class Coach {
       this.show = this.steps[this.i].show ?? '';
     } else {
       this.text = now < this.tipT ? this.tip : '';
-      this.show = '';
+      this.show = this.text ? this.tipShow : '';
     }
   }
 }

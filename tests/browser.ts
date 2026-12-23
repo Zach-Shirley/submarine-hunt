@@ -93,6 +93,15 @@ async function fits(p: Page, where: string) {
     await fits(p, `${id} at 1024 x 600`);
     await p.screenshot({ path: `shots/mission-${id}.png` });
   }
+  // With a real mouse: the buttons that lie on top of the picture
+  await hunt(p, "h.begin('convoy', 'easy', 3)");
+  await p.click('.tabs [data-view=outside]');
+  assert.equal(await hunt(p, 'h.view'), 'outside', 'a mouse click on a view tab works');
+  await p.click('.top .time');
+  assert.match(await p.innerText('.time'), /×4/, 'a mouse click changes the speed of time');
+  await p.click('.top [data-do=pause]');
+  await p.waitForSelector('.modal');
+  await p.keyboard.press('Escape');
   await p.keyboard.press('p');
   await p.waitForSelector('.modal');
   await p.keyboard.press('Escape');

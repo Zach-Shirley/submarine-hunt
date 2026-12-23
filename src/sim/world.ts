@@ -768,7 +768,7 @@ export class World {
     const all = this.boats.filter((o) => {
         if (o.kind !== 'escort' || !this.alive(o) || o.charges <= 0) return false;
         const w = o.ward > 0 ? this.find(o.ward) : undefined;
-        return !this.alive(w) || Math.hypot(w.x - o.x, w.z - o.z) < 2600;
+        return !this.alive(w) || Math.hypot(w.x - o.x, w.z - o.z) < (w.kind === 'flagship' ? 3800 : 2600);
       }),
       B = m.belief;
     if (B) {
@@ -802,7 +802,14 @@ export class World {
           bed = this.sea.floor(b.x, b.z) - 2,
           // Without a recent ping they do not know how deep you are, so they spread the charges
           set = clamp(sure > 38 ? 25 + this.r() * 130 : m.depth + gauss(this.r) * sure * 0.6, 14, bed);
-        this.charges.push({ x: b.x + gauss(this.r) * 9, z: b.z + gauss(this.r) * 9, depth: 2, set });
+        // Thrown to the left, over the stern and to the right in turn
+        const side = ((b.charges % 3) - 1) * 32;
+        this.charges.push({
+          x: b.x + Math.cos(b.h) * side + gauss(this.r) * 8,
+          z: b.z + Math.sin(b.h) * side + gauss(this.r) * 8,
+          depth: 2,
+          set,
+        });
         this.say('splash', `Splash, ${wind(bearing(this.you.x, this.you.z, b.x, b.z))}. Depth charge sinking.`, {
           x: b.x,
           z: b.z,
@@ -828,9 +835,13 @@ export class World {
       // Close enough to be worth an attack: run in over the best guess
       const s = d / 15 + 5; // the charges need time to sink
       b.phase = 'attack';
-      b.wantH = bearing(b.x, b.z, B.mx + B.mvx * s, B.mz + B.mvz * s);
+      // With two of them, each takes one side of the guess
+      const pal = this.boats.find((o) => o !== b && this.alive(o) && o.kind === 'escort' && o.hunting && o.charges > 0),
+        wide = pal ? (b.id < pal.id ? -1 : 1) * Math.min(48, d * 0.4) : 0,
+        run = bearing(b.x, b.z, B.mx + B.mvx * s, B.mz + B.mvz * s);
+      b.wantH = bearing(b.x, b.z, B.mx + B.mvx * s + Math.cos(run) * wide, B.mz + B.mvz * s + Math.sin(run) * wide);
       b.wantV = PACE.escort;
-      if (Math.hypot(B.mx + B.mvx * 6 - b.x, B.mz + B.mvz * 6 - b.z) < 40) {
+      if (Math.hypot(B.mx + B.mvx * 6 - b.x, B.mz + B.mvz * 6 - b.z) < 40 + Math.abs(wide)) {
         b.phase = 'drop';
         b.until = this.t + 6;
       }
@@ -841,7 +852,8 @@ export class World {
       b.until = this.t + 12;
     }
     if (b.phase === 'run') {
-      b.wantV = 8.5;
+      // Quiet enough to listen, unless the guesses say you are running
+      b.wantV = B.spread < 420 && Math.hypot(B.mvx, B.mvz) > 7 ? 14 : 8.5;
       b.wantH = bearing(b.x, b.z, b.gx, b.gz);
       const there = Math.hypot(b.gx - b.x, b.gz - b.z) < 120;
       if (there || this.t > b.until) {

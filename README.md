@@ -36,6 +36,8 @@ The first mission teaches listening, turning and one shot. Every sound is also d
 
 The enemy crews never read your position. Each one has only what it could hear, see or find with a ping, and works with the same kind of cloud of guesses that you do. When they lose you they search outward from the last place they knew about, and they can be wrong. On Hard they hear better and two missions have an extra warship, but nobody is ever told where you are. Two fixes in a row do give them your course and speed, so turn after you ping.
 
+A first version had enemies that never made that connection, and a captain who pinged all the time was almost never punished for it. Warships now also attack from both sides and spread their depth charges.
+
 After each mission a replay map shows what you knew, what they knew and how far your noise carried, with a list of the moments that gave you away.
 
 ## Run it
@@ -54,6 +56,7 @@ npm run dev
 - The rules: the same orders always give the same mission, enemies search where they last knew you were, every mission can be won on every level, and damaged saves still load.
 - In Chrome: a script clicks through the first mission by following the guide, from the first tap to the replay map, every mission drawn, and touch at phone, sideways phone and tablet sizes.
 - Speed on built-in laptop graphics: about 60 frames a second or better in all three views at 1440 x 900.
+- An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. All were fixed.
 
 Not tested: real phones, Safari and Firefox. No person outside the project has played it yet, so the difficulty comes from scripted captains.
 

@@ -633,7 +633,13 @@ export class Chart {
         c.strokeStyle = RED;
         c.lineWidth = 2;
         c.stroke();
-        this.text('They think you are here', this.sx(q.o.x), this.sy(q.o.z) - Math.min(70, q.o.b / this.k) - 12, '#ff9a88', 14);
+        this.text(
+          'They think you are somewhere here',
+          this.sx(q.o.x),
+          this.sy(q.o.z) - Math.min(70, q.o.b / this.k) - 12,
+          '#ff9a88',
+          14,
+        );
       }
     for (const b of f.boats) {
       const n = g.boats.find((o) => o.id === b.id) ?? b;

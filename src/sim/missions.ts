@@ -125,7 +125,7 @@ export const MISSIONS: Mission[] = [
       layer: 85,
       ambient: 20,
       moon: 1,
-      hills: [{ x: 700, z: 1600, r: 800, top: 70, long: 900, turn: 0.4 }],
+      hills: [{ x: -900, z: 1500, r: 800, top: 70, long: 900, turn: 0.4 }],
       wrecks: [{ x: 1300, z: 500, turn: 1 }],
     },
     you: { x: 700, z: 1300, h: 0, depth: 45, speed: 1, torps: 6, decoys: 3 },
@@ -217,7 +217,7 @@ export const MISSIONS: Mission[] = [
     you: { x: -300, z: 2500, h: 0, depth: 60, speed: 1, torps: 2, decoys: 3 },
     foes: [
       { kind: 'raft', x: -1250, z: 500, v: 0 },
-      { kind: 'raft', x: 1050, z: -950, v: 0 },
+      { kind: 'raft', x: 750, z: -450, v: 0 },
       {
         kind: 'escort',
         x: -600,
@@ -239,10 +239,10 @@ export const MISSIONS: Mission[] = [
         route: [
           [2000, -1900],
           [300, -2300],
-          [1700, 700],
+          [1900, 300],
         ],
         loop: true,
-        pings: 40,
+        pings: 75,
       },
     ],
     goals: [
@@ -402,7 +402,7 @@ export const MISSIONS: Mission[] = [
       ],
       wrecks: [{ x: 900, z: 300, turn: 2.4 }],
     },
-    you: { x: 900, z: 1500, h: -0.4, depth: 60, speed: 1, torps: 8, decoys: 4 },
+    you: { x: 900, z: 1500, h: -0.4, depth: 60, speed: 1, torps: 6, decoys: 4 },
     foes: [
       {
         kind: 'flagship',
