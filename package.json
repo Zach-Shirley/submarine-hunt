@@ -1,0 +1,28 @@
+{
+  "name": "submarine-hunt",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A 3D submarine game of listening, hiding and one good shot",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node tests/sim.ts",
+    "missions": "node tools/run-missions.ts",
+    "test:browser": "node tests/browser.ts"
+  },
+  "dependencies": {
+    "@fontsource/sofia-sans-condensed": "^5.2.0",
+    "@fontsource/spectral": "^5.2.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
