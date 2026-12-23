@@ -135,6 +135,7 @@ export const MISSIONS: Mission[] = [
       { kind: 'tanker', x: -2800, z: -750, v: 4.2, route: [[4300, -950]], target: true },
       { kind: 'freighter', x: -3250, z: -500, v: 4.2, route: [[4300, -700]], target: true },
       { kind: 'escort', x: -1700, z: -350, v: 5, ward: 0, off: [650, 150] },
+      { kind: 'escort', x: -3700, z: -100, v: 5, ward: 3, off: [-450, 500], hard: true },
     ],
     goals: [
       { kind: 'sink', text: 'Sink two ships', need: 2 },
@@ -306,6 +307,20 @@ export const MISSIONS: Mission[] = [
           [100, -150],
         ],
         loop: true,
+      },
+      {
+        kind: 'escort',
+        x: -100,
+        z: -1200,
+        v: 4.5,
+        route: [
+          [-450, -900],
+          [-200, -300],
+          [600, -400],
+          [500, -1200],
+        ],
+        loop: true,
+        hard: true,
       },
     ],
     goals: [

@@ -48,6 +48,8 @@ export class Surface {
   private ice: THREE.Mesh | null = null;
   private moonlight: THREE.DirectionalLight;
   private fill: THREE.HemisphereLight;
+  /** Sky light from the side you look from, so ships have shape and are not flat cut-outs. */ private sky =
+    new THREE.DirectionalLight('#a9c2e0', 0.75);
   private flash = new THREE.PointLight('#ff9a4a', 0, 900, 1.4);
   private swell = 1;
   private t = 0;
@@ -143,9 +145,19 @@ export class Surface {
     );
     this.sea.frustumCulled = false;
     this.moonlight = new THREE.DirectionalLight('#b9cdf0', 0.5);
-    this.fill = new THREE.HemisphereLight('#2a3b50', '#05080b', 0.6);
+    this.fill = new THREE.HemisphereLight('#5d7896', '#0b1219', 1.5);
     this.puffs = new Puffs(700, tex);
-    this.scene.add(this.dome, this.sea, this.moonlight, this.moonlight.target, this.fill, this.puffs.mesh, this.flash);
+    this.scene.add(
+      this.dome,
+      this.sea,
+      this.moonlight,
+      this.moonlight.target,
+      this.sky,
+      this.sky.target,
+      this.fill,
+      this.puffs.mesh,
+      this.flash,
+    );
     this.scene.fog = new THREE.FogExp2('#0a1017', 0.0002);
   }
   setWorld(w: World) {
@@ -168,7 +180,8 @@ export class Surface {
     this.u.uSwell.value = this.swell;
     this.moonlight.position.copy(this.u.uMoon.value).multiplyScalar(100);
     this.moonlight.intensity = 0.3 * moon;
-    this.fill.intensity = 0.1 + 0.12 * moon;
+    this.fill.intensity = 0.5 + 0.35 * moon;
+    this.sky.intensity = 0.55 + 0.5 * moon;
     (this.scene.fog as THREE.FogExp2).density = 0.00017 + 0.0009 * (p.fog ?? 0);
     const hz = new THREE.Color(0.125, 0.17, 0.215).multiplyScalar(0.75 + moon * 0.5);
     this.u.uHaze.value.copy(hz);
@@ -270,6 +283,9 @@ export class Surface {
     this.wet = this.wet0;
     cam.position.set(y.x, Math.max(up * 0.35 + head, up + 0.22), y.z);
     this.u.uEye.value.copy(cam.position);
+    const sy = Math.sin(this.yaw),
+      cy = Math.cos(this.yaw);
+    this.sky.position.set(-sy * 0.45 + cy * 0.9, 0.75, cy * 0.45 + sy * 0.9);
     this.dome.position.set(y.x, 0, y.z);
     const roll = (waveAt(y.x + 6, y.z, t, this.swell) - waveAt(y.x - 6, y.z, t, this.swell)) * 0.012,
       p = this.pitch + roll * 0.6;

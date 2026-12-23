@@ -34,7 +34,7 @@ The first mission teaches listening, turning and one shot. Every sound is also d
 
 ## Fair enemies
 
-The enemy crews never read your position. Each one has only what it could hear, see or find with a ping, and works with the same kind of cloud of guesses that you do. When they lose you they search outward from the last place they knew about, and they can be wrong. On harder levels they hear better. They do not get extra information.
+The enemy crews never read your position. Each one has only what it could hear, see or find with a ping, and works with the same kind of cloud of guesses that you do. When they lose you they search outward from the last place they knew about, and they can be wrong. On Hard they hear better and two missions have an extra warship, but nobody is ever told where you are. Two fixes in a row do give them your course and speed, so turn after you ping.
 
 After each mission a replay map shows what you knew, what they knew and how far your noise carried, with a list of the moments that gave you away.
 

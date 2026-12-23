@@ -187,6 +187,7 @@ export interface FoePlan {
   loop?: boolean;
   /** Index of the ship it guards, and where it keeps to: ahead, to the right. */ ward?: number;
   off?: [number, number];
+  /** Only there on the Hard level. */ hard?: boolean;
   /** Seconds between routine pings. */ pings?: number;
   target?: boolean;
   torps?: number;

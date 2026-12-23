@@ -121,6 +121,7 @@ export class World {
     this.fleet = new Mind(-1, this.r, this.level.notice);
     this.minds.push(this.fleet);
     for (const f of m.foes) {
+      if (f.hard && level !== 'hard') continue;
       const b = this.boat(f.kind, f.x, f.z, f.h ?? 0, f.v);
       if (f.name) b.name = f.name;
       b.route = (f.route ?? []).map(([x, z]) => ({ x, z }));

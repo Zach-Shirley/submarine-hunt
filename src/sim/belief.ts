@@ -20,6 +20,8 @@ export class Belief {
   turn = 0;
   private r: Rng;
   top: number;
+  /** Seconds this cloud has existed, and the last two times something was placed exactly. */ private age = 0;
+  private seen: { t: number; x: number; z: number; sd: number } | null = null;
   constructor(r: Rng, top: number) {
     this.r = r;
     this.top = top;
@@ -55,6 +57,7 @@ export class Belief {
   /** Moves every guess on; `wander` is how freely the thing may change course. */
   drift(dt: number, wander: number) {
     const k = wander * Math.sqrt(dt);
+    this.age += dt;
     for (let i = 0; i < this.n; i++) {
       this.vx[i] += gauss(this.r) * k;
       this.vz[i] += gauss(this.r) * k;
@@ -87,6 +90,26 @@ export class Belief {
     for (let i = 0; i < this.n; i++) t += this.w[i] *= Math.exp(-((this.x[i] - x) ** 2 + (this.z[i] - z) ** 2) * k) + 1e-5;
     if (t < 0.02) this.fromFix(x, z, sd, Math.hypot(this.mvx, this.mvz));
     else this.even(t);
+    this.course(x, z, sd);
+  }
+  /** Two exact places a short time apart give a course and a speed. Turning in between spoils the sum. */
+  private course(x: number, z: number, sd: number) {
+    const p = this.seen,
+      gap = p ? this.age - p.t : 0;
+    if (p && gap < 3) return;
+    this.seen = { t: this.age, x, z, sd };
+    if (!p || gap > 50) return;
+    const vx = (x - p.x) / gap,
+      vz = (z - p.z) / gap,
+      e = Math.hypot(sd, p.sd) / gap;
+    if (e > 5 || Math.hypot(vx, vz) > this.top + e * 2) return;
+    // Most guesses take the new course; the rest keep the old ones, in case it was a turn
+    for (let i = 0; i < this.n; i++) {
+      if (this.r() > 0.75) continue;
+      this.vx[i] = vx + gauss(this.r) * (e + 0.5);
+      this.vz[i] = vz + gauss(this.r) * (e + 0.5);
+    }
+    this.sum();
   }
   /** A search that found nothing: `odds` says how surely it would have found something at each place. */
   empty(odds: (x: number, z: number) => number) {

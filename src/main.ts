@@ -116,8 +116,8 @@ function resize() {
 addEventListener('resize', resize);
 
 // --- Pages
-const levelPick = () =>
-    `<div class="seg" role="group" aria-label="Difficulty">${(Object.keys(LEVELS) as LevelId[]).map((l) => `<button data-level="${l}" aria-pressed="${l === save.level}">${LEVELS[l].name}</button>`).join('')}</div><p class="note">${LEVELS[save.level].note}${save.level === 'easy' ? ' Your crew also warns you when they hear you.' : ''}</p>`,
+const levelPick = (of?: Mission) =>
+    `<div class="seg" role="group" aria-label="Difficulty">${(Object.keys(LEVELS) as LevelId[]).map((l) => `<button data-level="${l}" aria-pressed="${l === save.level}">${LEVELS[l].name}</button>`).join('')}</div><p class="note">${LEVELS[save.level].note}${save.level === 'easy' ? ' Your crew also warns you when they hear you.' : ''}${save.level !== 'hard' ? '' : of?.foes.some((f) => f.hard) ? ' This mission also has one more warship than the briefing says.' : of ? '' : ' Two missions have an extra warship.'}</p>`,
   seals = (bits: number) =>
     `<span class="seals">${[
       [ICONS.done, 'Mission done'],
@@ -229,7 +229,7 @@ function brief(m: Mission) {
   show(
     'brief',
     `<article><canvas width="360" height="200"></canvas><div class="txt"><h2>${m.name}</h2><h3>${m.idea}</h3>${m.brief.map((p) => `<p>${p}</p>`).join('')}
-    <ul>${m.goals.map((g) => `<li>${g.text}</li>`).join('')}</ul><p class="tip">${m.tip}</p>${levelPick()}
+    <ul>${m.goals.map((g) => `<li>${g.text}</li>`).join('')}</ul><p class="tip">${m.tip}</p>${levelPick(m)}
     <div class="row"><button class="main" data-do="go">Begin</button>${m.id.startsWith('patrol') ? '<button data-do="patrol">Another patrol</button>' : ''}<button data-do="${m.id.startsWith('patrol') ? 'title' : 'missions'}">Back</button></div></div></article>`,
   );
   thumb($('article canvas', page), m);
@@ -723,6 +723,11 @@ function hear(e: Event) {
     case 'ping':
       tone = 'amber';
       audio.play('ping');
+      coach.once(
+        'ping',
+        'They heard that too. Turn before you do anything else: two fixes in a row tell them your course and speed.',
+        now,
+      );
       break;
     case 'foeping':
       tone = 'red';
