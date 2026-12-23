@@ -1,0 +1,91 @@
+// Guides the first mission one step at a time, and explains new dangers once.
+import type { World } from '../sim/world.ts';
+import { wrap } from '../sim/math.ts';
+
+export interface Step {
+  text: string;
+  /** The control to light up. */ show?: string;
+  done: (w: World, c: Coach) => boolean;
+}
+export class Coach {
+  i = 0;
+  since = 0;
+  h0 = 0;
+  text = '';
+  show = '';
+  touch: boolean;
+  on: boolean;
+  private tips = new Set<string>();
+  private tip = '';
+  private tipT = 0;
+  constructor(teach: boolean, touch: boolean) {
+    this.on = teach;
+    this.touch = touch;
+  }
+  private steps: Step[] = [
+    {
+      text: 'You are stopped and silent. Somewhere north-west a freighter is moving. Wait, and listen.',
+      done: (w) => w.contacts.size > 0,
+    },
+    {
+      text: 'There. The teal cloud is everywhere that sound could be. From one direction you cannot tell how far away it is, so we must move. Set the speed to Slow.',
+      show: 'gear',
+      done: (w, c) => {
+        c.h0 = w.you.h;
+        return w.gear > 0;
+      },
+    },
+    {
+      text: 'Now turn across the sound, not towards it. Tap the chart to the right of your boat.',
+      show: 'chart',
+      done: (w, c) => Math.abs(wrap(w.you.h - c.h0)) > 0.35,
+    },
+    {
+      text: 'Good. As you move, the directions cross and the cloud shrinks onto the ship. Speed up time if you like, and wait for a chance of 60% or better.',
+      show: 'time',
+      done: (w) => {
+        const q = [...w.contacts.values()][0];
+        return !!q && w.aim(q).odds >= 0.6;
+      },
+    },
+    {
+      text: 'We have it. The dotted line is where the torpedo will go to meet the ship. Fire.',
+      show: 'fire',
+      done: (w) => w.fired > 0,
+    },
+    {
+      text: 'Torpedo away. For the last part of its run it listens for the ship and steers itself.',
+      done: (w) => !w.torps.length,
+    },
+    {
+      text: 'It missed. Keep moving across the sound until the chance is high again, then fire another.',
+      show: 'fire',
+      done: () => false,
+    },
+  ];
+  /** Explains something the first time it happens. */
+  once(id: string, text: string, now: number) {
+    if (this.on || this.tips.has(id)) return;
+    this.tips.add(id);
+    this.tip = text;
+    this.tipT = now + 11;
+  }
+  update(w: World, now: number) {
+    if (w.result) {
+      this.text = this.show = '';
+      return;
+    }
+    if (this.on) {
+      const s = this.steps[this.i];
+      if (now - this.since > 1.6 && s.done(w, this) && this.i < this.steps.length - 1) {
+        this.i++;
+        this.since = now;
+      }
+      this.text = this.steps[this.i].text;
+      this.show = this.steps[this.i].show ?? '';
+    } else {
+      this.text = now < this.tipT ? this.tip : '';
+      this.show = '';
+    }
+  }
+}
