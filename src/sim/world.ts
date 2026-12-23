@@ -100,6 +100,9 @@ export class World {
   pings: { x: number; z: number; t: number; mine: boolean; b: number }[] = [];
   outside = 0;
   slipped = 0;
+  private pinged = 0;
+  helpers = 0;
+  /** When they last heard you ping. */ private heardPing = -999;
   /** Times a firm fix was made on you. */ fixes = 0;
   firstHeard = -1;
   private hear = 0;
@@ -135,6 +138,7 @@ export class World {
       b.target = f.target ?? false;
       b.sharp = (f.sharp ?? 0) + this.level.ears;
       b.torps = f.torps ?? 0;
+      b.charges = Math.round(b.charges * (f.load ?? 1));
       if (f.kind === 'hunter') {
         b.depth = b.wantD = f.depth ?? 90;
         this.minds.push(new Mind(b.id, this.r, this.level.notice));
@@ -177,11 +181,12 @@ export class World {
       pace: v,
       loop: false,
       ward: -1,
+      role: 0,
       off: [0, 0],
       pings: 0,
       nextPing: 0,
       decoys: this.level.decoys,
-      charges: 18,
+      charges: this.level.charges,
       torps: 0,
       sharp: 0,
       phase: '',
@@ -251,7 +256,7 @@ export class World {
       if (!m.seen && d < 1100 && this.r() < 1.5 - d / 1100 && !this.sea.blocked(y.x, y.depth, y.z, m.x, m.depth, m.z))
         m.seen = true;
     }
-    this.loudNoise(y.x, y.z, y.depth, PING, 'your ping');
+    if (this.loudNoise(y.x, y.z, y.depth, PING, 'your ping')) this.callHelp();
     return true;
   }
   ready() {
@@ -378,9 +383,11 @@ export class World {
     c.label = many ? `${NAMES[c.kind]} ${n}` : (this.find(c.id)?.name ?? NAMES[c.kind]);
   }
   /** A noise loud enough for everyone, at its known loudness. */
-  private loudNoise(x: number, z: number, depth: number, level: number, why: string, known = level) {
+  private loudNoise(x: number, z: number, depth: number, level: number, why: string, known = level): boolean {
+    let fleet = false;
     for (const m of this.minds) {
       let best = 0,
+        ears = 0,
         who: Boat | null = null;
       for (const b of this.boats) {
         if (!this.listens(b, m)) continue;
@@ -393,19 +400,22 @@ export class World {
           level,
           this.ambient,
         );
+        if (q > 0) ears++;
         if (q > best) {
           best = q;
           who = b;
         }
       }
       if (!who) continue;
+      fleet = true;
       const sd = known ? 0.03 : blur(best),
         d = Math.hypot(x - who.x, z - who.z);
       if (known) {
         // The loudness of a ping is well known, so its distance can be judged too
-        const f = d * Math.exp(gauss(this.r) * 0.12),
+        // Two ships that both heard it compare directions by radio, which places it better
+        const f = d * Math.exp(gauss(this.r) * (ears > 1 ? 0.04 : 0.08)),
           b = bearing(who.x, who.z, x, z) + gauss(this.r) * sd;
-        if (m.find(this.t, who.x + Math.sin(b) * f, who.z - Math.cos(b) * f, 30 + d * 0.13, 60, 60))
+        if (m.find(this.t, who.x + Math.sin(b) * f, who.z - Math.cos(b) * f, 30 + d * (ears > 1 ? 0.05 : 0.09), 60, 60))
           this.told(m, 'fixed', who, `heard ${why}`, d);
         m.firm = -999;
       } else {
@@ -423,6 +433,44 @@ export class World {
         if (fresh) this.told(m, 'heard', who, `heard ${why}`, d);
       }
     }
+    return fleet;
+  }
+  /** Every third ping the enemy ships hear, they radio for another warship, up to a limit set by the level. */
+  private callHelp() {
+    this.pinged++;
+    this.heardPing = this.t;
+    const B = this.fleet.belief ?? this.minds.find((m) => m.belief)?.belief;
+    if (this.plan.teach || !B || this.pinged % 3 || this.helpers >= this.level.help) return;
+    this.helpers++;
+    // It sails in from the side their own ships are on. In the ice it was lying in the harbour
+    const own = this.boats.filter((b) => this.alive(b) && isShip(b)),
+      alone = !own.length,
+      hole = this.plan.sea.ice?.holes[0],
+      a = bearing(B.mx, B.mz, own[0]?.x ?? 0, own[0]?.z ?? 0) + (this.r() - 0.5) * 1.6,
+      x = hole ? hole.x + (this.r() - 0.5) * hole.r : B.mx + Math.sin(a) * 3300,
+      z = hole ? hole.z + (this.r() - 0.5) * hole.r : B.mz - Math.cos(a) * 3300,
+      b = this.boat(hole ? 'hunter' : 'escort', x, z, bearing(x, z, B.mx, B.mz), hole ? 6 : 12);
+    if (alone) this.fleet.find(this.t, B.mx, B.mz, Math.max(80, B.spread), 60, 60);
+    b.sharp = this.level.ears;
+    b.loop = true;
+    b.pace = hole ? 5 : 7;
+    b.route = [
+      { x: B.mx, z: B.mz },
+      { x: B.mx + 900, z: B.mz - 700 },
+      { x: B.mx - 900, z: B.mz - 700 },
+    ];
+    if (hole) {
+      // Ships cannot follow under the ice, so a submarine comes, told only what the others know
+      b.depth = b.wantD = 90;
+      b.torps = 7;
+      const m = new Mind(b.id, this.r, this.level.notice);
+      m.find(this.t, B.mx, B.mz, Math.max(80, B.spread), 60, 60);
+      this.minds.push(m);
+    }
+    this.say(
+      'help',
+      `They have heard too many pings. They radioed for help, and ${hole ? 'a submarine' : 'another warship'} is coming.`,
+    );
   }
   private told(m: Mind, kind: 'heard' | 'fixed', who: Boat, why: string, d: number) {
     if (this.firstHeard < 0) this.firstHeard = this.t;
@@ -514,8 +562,16 @@ export class World {
     const slow = 1 - 0.18 * clamp(Math.abs(turn), 0, 1);
     b.v += (b.wantV * slow - b.v) * (1 - Math.exp(-dt / (sub ? 7 : b.kind === 'escort' ? 5 : 16)));
     if (b.wantV === 0 && b.v < 0.05) b.v = 0;
-    b.x += Math.sin(b.h) * b.v * dt;
-    b.z -= Math.cos(b.h) * b.v * dt;
+    const nx = b.x + Math.sin(b.h) * b.v * dt,
+      nz = b.z - Math.cos(b.h) * b.v * dt;
+    // Ships cannot sail into the pack ice
+    // A target that has run right out of the area has escaped
+    if (b.target && Math.max(Math.abs(nx), Math.abs(nz)) > this.plan.sea.size + 900) b.gone = true;
+    if (!sub && this.sea.ice(nx, nz) > 1 && this.sea.ice(b.x, b.z) <= 1) b.v = 0.3;
+    else {
+      b.x = nx;
+      b.z = nz;
+    }
     if (!sub) return;
     const ahead = b.v * 6,
       floor = Math.min(this.sea.floor(b.x, b.z), this.sea.floor(b.x + Math.sin(b.h) * ahead, b.z - Math.cos(b.h) * ahead)),
@@ -691,11 +747,11 @@ export class World {
     }
   }
   /** An enemy ping, answered by the rules in sound.ts. */
-  private foePing(b: Boat, m: Mind) {
+  private foePing(b: Boat, m: Mind, gap = 13) {
     const y = this.you,
       dir = bearing(y.x, y.z, b.x, b.z),
       d = Math.hypot(b.x - y.x, b.z - y.z);
-    b.nextPing = this.t + (b.hunting ? 13 + this.r() * 5 : b.pings || 1e9);
+    b.nextPing = this.t + (b.hunting ? gap + this.r() * 5 : b.pings || 1e9);
     this.pings.push({ x: b.x, z: b.z, t: this.t, mine: false, b: dir });
     this.say('foeping', `Ping from the ${wind(dir)}.`, {
       b: dir,
@@ -758,9 +814,13 @@ export class World {
       this.follow(b, m.alarm >= 2 && b.pace ? PACE[b.kind] : b.pace);
       // Once they are sure of you, merchant ships turn away from where they think you are
       const B = m.belief;
-      if (B && m.alarm >= 2 && b.pace > 3.4 && Math.hypot(B.mx - b.x, B.mz - b.z) < 3000) {
+      if (B && m.alarm >= 2 && b.pace > 2.5 && Math.hypot(B.mx - b.x, B.mz - b.z) < 4500) {
         const away = bearing(B.mx, B.mz, b.x, b.z);
-        b.wantH = wrap(b.wantH + clamp(wrap(away - b.wantH), -0.9, 0.9));
+        // A ping tells them for certain, so they give up their course and run straight away from it
+        const most = this.t - this.heardPing < (this.level.id === 'easy' ? 25 : 75) ? 3.2 : 0.9;
+        b.wantH = wrap(b.wantH + clamp(wrap(away - b.wantH), -most, most));
+        // and weave, so a long shot is likely to miss
+        b.wantH = wrap(b.wantH + 0.6 * Math.sign(Math.sin(this.t / 13 + b.id * 1.7)));
       }
       return;
     }
@@ -768,15 +828,18 @@ export class World {
     const all = this.boats.filter((o) => {
         if (o.kind !== 'escort' || !this.alive(o) || o.charges <= 0) return false;
         const w = o.ward > 0 ? this.find(o.ward) : undefined;
-        return !this.alive(w) || Math.hypot(w.x - o.x, w.z - o.z) < (w.kind === 'flagship' ? 3800 : 2600);
+        return !this.alive(w) || Math.hypot(w.x - o.x, w.z - o.z) < (w.kind === 'flagship' ? 3800 : 3200);
       }),
       B = m.belief;
     if (B) {
       const near = [...all].sort((p, q) => Math.hypot(p.x - B.mx, p.z - B.mz) - Math.hypot(q.x - B.mx, q.z - B.mz)),
         wards = this.boats.some((o) => this.alive(o) && isShip(o) && o.kind !== 'escort' && all.some((e) => e.ward === o.id)),
-        n = m.alarm >= 2 ? Math.max(1, Math.min(3, all.length - (wards && all.length > 1 ? 1 : 0))) : 1;
+        close = B.spread < 260 && all.some((o) => Math.hypot(o.x - B.mx, o.z - B.mz) < 2200),
+        // One stays with the ships it guards, unless they know quite well where you are and it is near
+        n = m.alarm >= 2 ? Math.max(1, Math.min(3, all.length - (wards && all.length > 1 && !close ? 1 : 0))) : 1;
       const k = near.indexOf(b);
       b.hunting = k >= 0 && k < n;
+      b.role = k;
     } else b.hunting = false;
     if (!b.hunting) {
       b.phase = '';
@@ -833,7 +896,9 @@ export class World {
     if (B.spread < 140) m.alarm = 2;
     if (B.spread < 120 && b.charges > 0 && d < 900 && m.alarm >= 2) {
       // Close enough to be worth an attack: run in over the best guess
-      const s = d / 15 + 5; // the charges need time to sink
+      // The charges need time to sink, so they aim for where you will be by then if you hold your course
+      const sink = clamp(m.depth, 20, 200) / 9,
+        s = d / 16 + sink;
       b.phase = 'attack';
       // With two of them, each takes one side of the guess
       const pal = this.boats.find((o) => o !== b && this.alive(o) && o.kind === 'escort' && o.hunting && o.charges > 0),
@@ -841,10 +906,10 @@ export class World {
         run = bearing(b.x, b.z, B.mx + B.mvx * s, B.mz + B.mvz * s);
       b.wantH = bearing(b.x, b.z, B.mx + B.mvx * s + Math.cos(run) * wide, B.mz + B.mvz * s + Math.sin(run) * wide);
       b.wantV = PACE.escort;
-      if (Math.hypot(B.mx + B.mvx * 6 - b.x, B.mz + B.mvz * 6 - b.z) < 40 + Math.abs(wide)) {
+      if (Math.hypot(B.mx + B.mvx * (sink + 2) - b.x, B.mz + B.mvz * (sink + 2) - b.z) < 40 + Math.abs(wide)) {
         b.phase = 'drop';
         b.until = this.t + 6;
-      }
+      } else if (this.t > b.nextPing && d > 90) this.foePing(b, m, 8); // keeps the echo fresh on the way in
       return;
     }
     if (b.phase === 'attack') {
@@ -853,7 +918,7 @@ export class World {
     }
     if (b.phase === 'run') {
       // Quiet enough to listen, unless the guesses say you are running
-      b.wantV = B.spread < 420 && Math.hypot(B.mvx, B.mvz) > 7 ? 14 : 8.5;
+      b.wantV = B.spread < 420 && (Math.hypot(B.mvx, B.mvz) > 7 || d > 1100) ? 15 : 8.5;
       b.wantH = bearing(b.x, b.z, b.gx, b.gz);
       const there = Math.hypot(b.gx - b.x, b.gz - b.z) < 120;
       if (there || this.t > b.until) {
@@ -866,6 +931,12 @@ export class World {
         b.phase = 'run';
         b.until = this.t + 18 + this.r() * 12;
         this.look(b, B);
+        // The nearest one searches; the others go and wait where you will be if you keep your course
+        if (b.role > 0 && B.spread < 500) {
+          const s = 55 + 25 * b.role;
+          b.gx = B.mx + B.mvx * s;
+          b.gz = B.mz + B.mvz * s;
+        }
       }
     }
     if (m.alarm >= 2 && this.t > b.nextPing && B.spread < 1100) this.foePing(b, m);
@@ -944,17 +1015,38 @@ export class World {
     }
     const d = Math.hypot(B.mx - b.x, B.mz - b.z),
       dir = bearing(b.x, b.z, B.mx, B.mz);
-    if (b.torps > 0 && d < 2300 && d > 250 && B.b < 60 + d * 0.05 && B.a < 160 + d * 0.16 && this.t > b.nextPing) {
+    if (
+      b.torps > 0 &&
+      d < (B.a < 260 ? 3000 : 2300) &&
+      d > 250 &&
+      B.b < 60 + d * 0.05 &&
+      B.a < 160 + d * 0.16 &&
+      this.t > b.nextPing
+    ) {
       const s = d / TORP_V,
         x = B.mx + B.mvx * s,
         z = B.mz + B.mvz * s;
       b.torps--;
-      b.nextPing = this.t + 45;
+      b.nextPing = this.t + (B.a < 260 ? 30 : 45);
       this.launch(b, false, this.you.id, x, z, clamp(b.depth, 20, 150), Math.max(220, d - 650));
       const w = bearing(this.you.x, this.you.z, b.x, b.z);
       this.say('foelaunch', `Torpedo in the water, ${wind(w)}!`, { b: w, x: b.x, z: b.z, size: 1 });
       const c = this.contacts.get(b.id);
       if (!c) this.fixOn(b, 300);
+      // Very sure of the place, as after a ping: a second one straight after, aimed to one side
+      if (B.a < 260 && d < (b.target ? 3000 : 1900) && b.torps > 0) {
+        b.torps--;
+        const e = (this.r() < 0.5 ? 1 : -1) * 110;
+        this.launch(
+          b,
+          false,
+          this.you.id,
+          x + Math.cos(dir) * e,
+          z + Math.sin(dir) * e,
+          clamp(b.depth, 20, 150),
+          Math.max(220, d - 650),
+        );
+      }
       // Move away from where it fired
       b.wantH = wrap(dir + 1.5 * (this.r() < 0.5 ? 1 : -1));
       b.wantV = 6;

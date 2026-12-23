@@ -41,6 +41,7 @@ export function moments(w: World): Moment[] {
       }
       add(e.text, 'red', why);
     } else if (e.kind === 'foelost') add(e.text, 'teal');
+    else if (e.kind === 'help') add(e.text, 'red', 'Every third ping they hear brings one more warship, up to a limit.');
     else if (e.kind === 'ping') add('You pinged.', 'amber');
     else if (e.kind === 'launch' || e.kind === 'sunk' || e.kind === 'hit' || e.kind === 'goal') add(e.text, 'bone');
     else if (e.kind === 'miss') add(e.text, 'amber');
@@ -79,5 +80,8 @@ export function verdict(w: World): string {
   const calm = m.reduce((t, q) => (q.text.includes('lost you') ? q.t : t), -1),
     cause = m.find((q) => q.tone === 'red' && q.why && q.t > calm && end - q.t < 900);
   if (w.you.sunk && cause) return `It began at ${clock(cause.t)}. ${cause.text}`;
+  const pings = w.events.filter((e) => e.kind === 'ping').length;
+  if (pings > 3 && w.result?.why.includes('got away'))
+    return `${w.result.why} You pinged ${pings} times, and ships turn and run from a ping.`;
   return w.result?.why ?? '';
 }

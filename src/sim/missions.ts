@@ -67,7 +67,7 @@ export const MISSIONS: Mission[] = [
       ],
       wrecks: [{ x: 420, z: 300, turn: 2 }],
     },
-    you: { x: 200, z: 2700, h: 0, depth: 40, speed: 1, torps: 0, decoys: 2 },
+    you: { x: 200, z: 2700, h: 0, depth: 40, speed: 0, torps: 0, decoys: 2 },
     foes: [
       {
         kind: 'escort',
@@ -173,6 +173,7 @@ export const MISSIONS: Mission[] = [
       { kind: 'tanker', x: 250, z: -1700, v: 0, h: 1.4, target: true },
       {
         kind: 'escort',
+        load: 0.35,
         x: -900,
         z: -950,
         v: 5,
@@ -208,7 +209,7 @@ export const MISSIONS: Mission[] = [
       rough: 56,
       seed: 59,
       layer: 70,
-      ambient: 18,
+      ambient: 21,
       fog: 0.75,
       moon: 0.7,
       hills: [{ x: 700, z: 0, r: 700, top: 48 }],
@@ -220,6 +221,7 @@ export const MISSIONS: Mission[] = [
       { kind: 'raft', x: 750, z: -450, v: 0 },
       {
         kind: 'escort',
+        load: 0.35,
         x: -600,
         z: -1500,
         v: 5,
@@ -233,6 +235,7 @@ export const MISSIONS: Mission[] = [
       },
       {
         kind: 'escort',
+        load: 0.35,
         x: 1900,
         z: 600,
         v: 5,
@@ -361,7 +364,7 @@ export const MISSIONS: Mission[] = [
         z: -1700,
         v: 4,
         depth: 70,
-        torps: 6,
+        torps: 8,
         route: [
           [-1100, -1200],
           [-1300, 400],
@@ -433,7 +436,7 @@ export function patrol(seed: number): Mission {
   const r = rng(seed * 31 + 7),
     pick = <T>(l: T[]) => l[Math.floor(r() * l.length)],
     kind = pick(['traders', 'convoy', 'convoy', 'duel', 'prize'] as const),
-    storm = r() < 0.25,
+    storm = r() < 0.25 && kind !== 'duel', // in a storm two submarines never hear each other
     layer = r() < 0.7 ? 60 + Math.round(r() * 8) * 5 : 0,
     turn = r() * TAU,
     s = Math.sin(turn),

@@ -5,6 +5,8 @@ import type { Contact, Kind } from './types.ts';
 import { SCOPE, type World } from './world.ts';
 
 export type Style = 'careful' | 'sloppy' | 'reckless';
+/** These sail like the careful captain. The pinger pings all the time, and the picker pings at most twice, near a target. The idle one does nothing. */
+export type Player = Style | 'pinger' | 'picker' | 'idle';
 export class Captain {
   w: World;
   style: Style;
@@ -19,9 +21,15 @@ export class Captain {
   private shotAt = -99;
   private pinged = 0;
   private decoyAt = -99;
-  constructor(w: World, style: Style, seed = 1) {
+  private loud: boolean;
+  private spare: number;
+  private idle: boolean;
+  constructor(w: World, style: Player, seed = 1) {
     this.w = w;
-    this.style = style;
+    this.loud = style === 'pinger' || style === 'reckless';
+    this.spare = style === 'picker' ? 2 : 0;
+    this.idle = style === 'idle';
+    this.style = style === 'pinger' || style === 'picker' || style === 'idle' ? 'careful' : style;
     this.r = rng(seed * 101 + 3);
     this.side = this.r() < 0.5 ? 1 : -1;
   }
@@ -29,6 +37,12 @@ export class Captain {
     const w = this.w,
       y = w.you,
       S = this.style;
+    if (this.idle) return;
+    // Pinging goes on whatever else is happening
+    if (this.loud && w.t > this.pinged) {
+      this.pinged = w.t + 22;
+      w.ping();
+    }
     // Reading the messages
     for (; this.read < w.events.length; this.read++) {
       const e = w.events[this.read];
@@ -55,10 +69,6 @@ export class Captain {
     }
     if (w.t < this.next) return;
     this.next = w.t + { careful: 2, sloppy: 7 + this.r() * 6, reckless: 3 }[S];
-    if (S === 'reckless' && w.t > this.pinged) {
-      this.pinged = w.t + 28;
-      w.ping();
-    }
     const i = w.done.findIndex((d) => !d),
       g = w.plan.goals[i];
     if (!g) return;
@@ -144,6 +154,10 @@ export class Captain {
       out = w.torps.filter((k) => k.mine && k.target === c.id).length,
       want = { careful: 0.8, sloppy: 0.45, reckless: 0.25 }[S] * (c.kind === 'hunter' ? 0.62 : 1),
       range = { careful: 1700, sloppy: 2600, reckless: 3600 }[S];
+    if (this.spare && a.odds < want && a.far < 1900 && w.ready() && w.t > this.pinged + 90 && w.ping()) {
+      this.spare--;
+      this.pinged = w.t;
+    }
     if (
       a.odds >= want &&
       a.far < range &&

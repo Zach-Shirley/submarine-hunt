@@ -12,37 +12,45 @@ export interface Level {
   /** Decoys each escort carries. */ decoys: number;
   /** Seconds of noise before they are sure they heard something. */ notice: number;
   /** Extra torpedoes for you. */ extra: number;
+  /** Most warships that can be called in to help. */ help: number;
+  /** Depth charges each warship carries. */ charges: number;
 }
 export const LEVELS: Record<LevelId, Level> = {
   easy: {
     id: 'easy',
     name: 'Easy',
-    note: 'Enemy hearing is weaker, hits do about half the damage, their ships carry no decoys, and you get two spare torpedoes.',
+    note: 'Enemy hearing is weaker, hits do about half the damage, their ships carry no decoys, and you get two spare torpedoes. Careless pinging brings one extra warship.',
     ears: -5,
     hurt: 0.5,
     decoys: 0,
     notice: 4,
     extra: 2,
+    help: 1,
+    charges: 16,
   },
   standard: {
     id: 'standard',
     name: 'Standard',
-    note: 'Both sides play by the same rules. Their ships carry one decoy each.',
+    note: 'Both sides play by the same rules. Their ships carry one decoy each. Careless pinging brings up to three extra warships.',
     ears: 0,
     hurt: 1,
     decoys: 1,
     notice: 2.5,
     extra: 0,
+    help: 3,
+    charges: 26,
   },
   hard: {
     id: 'hard',
     name: 'Hard',
-    note: 'Enemy hearing is sharper, hits do a quarter more damage, and their ships carry two decoys each.',
+    note: 'Enemy hearing is sharper, hits do half as much damage again, and their ships carry two decoys each. Careless pinging brings up to four extra warships.',
     ears: 3,
-    hurt: 1.25,
+    hurt: 1.5,
     decoys: 2,
     notice: 1.5,
     extra: 0,
+    help: 4,
+    charges: 32,
   },
 };
 export interface Boat {
@@ -66,6 +74,7 @@ export interface Boat {
   pace: number;
   loop: boolean;
   ward: number;
+  /** Its place in the hunt: 0 is nearest to the guess. */ role: number;
   off: [number, number];
   pings: number;
   nextPing: number;
@@ -137,6 +146,7 @@ export interface Mine {
   gone: boolean;
 }
 export type EventKind =
+  | 'help'
   | 'info'
   | 'contact'
   | 'classed'
@@ -191,6 +201,7 @@ export interface FoePlan {
   /** Seconds between routine pings. */ pings?: number;
   target?: boolean;
   torps?: number;
+  /** Share of the usual load of depth charges. */ load?: number;
   sharp?: number;
 }
 export interface Mission {

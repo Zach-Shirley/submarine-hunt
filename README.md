@@ -18,17 +18,17 @@ Listening is safe but only tells you a direction. As you move, the directions cr
 
 Speed makes noise. The amber ring on the chart is how far away you can be heard. Cold water, the seabed, hills and wrecks all help to hide you.
 
-| | Mouse or touch | Keyboard |
-|---|---|---|
-| Steer | Tap the chart | A D |
-| Speed | Stop, Slow, Half, Full | W S |
-| Depth | Tap the depth column | R F |
-| Ping | Ping | Space |
-| Fire | Fire | Enter |
-| Decoy | Decoy | Q |
-| Next target | Tap a ship | Tab |
-| Room, outside, periscope | Tabs under the picture | 1 2 3 |
-| Faster time, pause, mute | Buttons at the top | T, P, M |
+|                          | Mouse or touch         | Keyboard |
+| ------------------------ | ---------------------- | -------- |
+| Steer                    | Tap the chart          | A D      |
+| Speed                    | Stop, Slow, Half, Full | W S      |
+| Depth                    | Tap the depth column   | R F      |
+| Ping                     | Ping                   | Space    |
+| Fire                     | Fire                   | Enter    |
+| Decoy                    | Decoy                  | Q        |
+| Next target              | Tap a ship             | Tab      |
+| Room, outside, periscope | Tabs under the picture | 1 2 3    |
+| Faster time, pause, mute | Buttons at the top     | T, P, M  |
 
 The first mission teaches listening, turning and one shot. Every sound is also drawn, so the game can be played muted.
 
@@ -36,9 +36,28 @@ The first mission teaches listening, turning and one shot. Every sound is also d
 
 The enemy crews never read your position. Each one has only what it could hear, see or find with a ping, and works with the same kind of cloud of guesses that you do. When they lose you they search outward from the last place they knew about, and they can be wrong. On Hard they hear better and two missions have an extra warship, but nobody is ever told where you are. Two fixes in a row do give them your course and speed, so turn after you ping.
 
-A first version had enemies that never made that connection, and a captain who pinged all the time was almost never punished for it. Warships now also attack from both sides and spread their depth charges.
+A ping costs more than your position. Two warships that both hear it compare directions and place you better. The nearest one attacks, the others wait where you will be if you hold your course, and the ships you are hunting turn and run. Every third ping they hear brings another warship: one at most on Easy, three on Standard and four on Hard. That ship knows only what the others know.
+
+The first public version let a captain who pinged all the time win most missions. The table below shows how that stands now.
 
 After each mission a replay map shows what you knew, what they knew and how far your noise carried, with a list of the moments that gave you away.
+
+## How hard it is
+
+Wins out of 12 runs by scripted captains. The careful one listens and shoots only when sure. The careless one hurries and shoots early. The other two sail like the careful one, but one pings at most twice near a target and one pings all the time. Each cell reads Easy / Standard / Hard.
+
+| Mission         | Careful      | Careless     | Two pings    | Always pinging |
+| --------------- | ------------ | ------------ | ------------ | -------------- |
+| First Shot      | 12 / 12 / 12 | 12 / 12 / 12 | 12 / 12 / 12 | 12 / 12 / 12   |
+| Cold Water      | 12 / 10 / 7  | 12 / 5 / 2   | 12 / 10 / 7  | 12 / 6 / 0     |
+| The Convoy      | 12 / 12 / 10 | 12 / 12 / 11 | 12 / 12 / 9  | 0 / 0 / 0      |
+| The Minefield   | 12 / 9 / 7   | 12 / 9 / 5   | 12 / 9 / 7   | 12 / 0 / 0     |
+| Two Life Rafts  | 12 / 10 / 10 | 12 / 6 / 2   | 12 / 10 / 10 | 0 / 0 / 0      |
+| Under the Ice   | 12 / 12 / 9  | 12 / 11 / 10 | 12 / 12 / 11 | 12 / 5 / 0     |
+| The Duel        | 9 / 9 / 10   | 12 / 8 / 5   | 12 / 12 / 11 | 12 / 4 / 4     |
+| The Iron Regent | 12 / 10 / 7  | 8 / 9 / 5    | 11 / 11 / 8  | 0 / 0 / 0      |
+
+A captain who does nothing never won in any run. These are scripts, not people, so they show how the missions compare rather than how hard you will find them.
 
 ## Run it
 
@@ -49,11 +68,11 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the rules without drawing anything. `npm run missions` has three scripted captains (careful, sloppy and reckless) play every mission. `npm run build && npm run test:browser` plays the built game in Chrome.
+`npm test` checks the rules without drawing anything. `npm run missions` has scripted captains play every mission. `npm run build && npm run test:browser` plays the built game in Chrome.
 
 ## What was tested
 
-- The rules: the same orders always give the same mission, enemies search where they last knew you were, every mission can be won on every level, and damaged saves still load.
+- The rules: the same orders always give the same mission, enemies search where they last knew you were, every mission can be won on every level, damaged saves still load, constant pinging loses, and doing nothing never wins.
 - In Chrome: a script clicks through the first mission by following the guide, from the first tap to the replay map, every mission drawn, and touch at phone, sideways phone and tablet sizes.
 - Speed on built-in laptop graphics: about 60 frames a second or better in all three views at 1440 x 900. At 1920 x 1080 it gave 20 to 33, measured while other programs were using most of the same graphics chip, so the true figure is not known yet. The game lowers its sharpness by itself when it runs slowly.
 - An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. All were fixed.

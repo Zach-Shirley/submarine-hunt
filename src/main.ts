@@ -243,7 +243,7 @@ function help() {
   <dl><dt style="color:${TEAL}">Teal is what you know</dt><dd>Each sound gives a direction, not a distance. A cloud shows every place it could be. Move across the sound and the cloud shrinks.</dd>
   <dt style="color:${AMBER}">The amber ring is your noise</dt><dd>A warship inside it could hear you. Slow down and it shrinks. Go below the cold line and it shrinks a lot.</dd>
   <dt style="color:${RED}">Red is what they know</dt><dd>You only see it afterwards, on the replay map. They never get to cheat: they know what they heard, saw or found with a ping, and nothing else.</dd></dl>
-  <p>A <b>ping</b> is a loud pulse that echoes off everything. You see them all, and they all hear it.</p>
+  <p>A <b>ping</b> is a loud pulse that echoes off everything. You see them all, and they all hear it. Every third ping they hear brings another warship.</p>
   <p><b>Torpedoes</b> run to where the target should be, then listen for it. The number on the button is your chance to hit.</p>
   <p><b>Hiding:</b> the cold line, the seabed, wrecks and ice all help. A warship cannot find what is straight below it.</p>
   <h3>Keys</h3><p class="keys"><span><kbd>A</kbd><kbd>D</kbd> turn</span> <span><kbd>W</kbd><kbd>S</kbd> speed</span> <span><kbd>R</kbd><kbd>F</kbd> up and down</span> <span><kbd>Space</kbd> ping</span> <span><kbd>Enter</kbd> fire</span> <span><kbd>Q</kbd> decoy</span> <span><kbd>Tab</kbd> next target</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views</span> <span><kbd>T</kbd> time</span> <span><kbd>P</kbd> pause</span> <span><kbd>M</kbd> mute</span></p>
@@ -692,7 +692,7 @@ function note(text: string, tone = 'bone', secs = 7) {
   setTimeout(() => d.classList.add('old'), secs * 1000);
   setTimeout(() => d.remove(), secs * 1000 + 700);
 }
-const URGENT = new Set(['foeping', 'foelaunch', 'splash', 'hurt', 'contact', 'mine', 'hit', 'sunk', 'miss', 'end']);
+const URGENT = new Set(['foeping', 'foelaunch', 'splash', 'hurt', 'help', 'contact', 'mine', 'hit', 'sunk', 'miss', 'end']);
 function hear(e: Event) {
   const rel =
       e.b === undefined
@@ -766,6 +766,14 @@ function hear(e: Event) {
       arc(RED, 'Torpedo');
       audio.play('torpedo', 1, rel);
       coach.once('foelaunch', 'A torpedo is coming. Drop a decoy, turn sideways to it, and change depth.', now);
+      break;
+    case 'help':
+      tone = 'red';
+      coach.once(
+        'help',
+        'Every third ping they hear brings another warship. One good ping is worth it. Ping all the time and they close in.',
+        now,
+      );
       break;
     case 'splash':
       tone = 'red';

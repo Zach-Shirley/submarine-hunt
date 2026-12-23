@@ -1,12 +1,12 @@
 // Checks the rules without drawing anything: node tests/sim.ts
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Captain, type Style } from '../src/sim/captains.ts';
+import { Captain, type Player, type Style } from '../src/sim/captains.ts';
 import { MISSIONS, missionById, patrol } from '../src/sim/missions.ts';
 import type { LevelId } from '../src/sim/types.ts';
 import { World } from '../src/sim/world.ts';
 
-const play = (id: string, level: LevelId, style: Style, seed: number) => {
+const play = (id: string, level: LevelId, style: Player, seed: number) => {
   const w = new World(missionById(id), level, seed),
     c = new Captain(w, style, seed);
   while (!w.result && w.t < 2700) {
@@ -83,6 +83,22 @@ check('every mission can be won on every level', () => {
         for (const c of ['careful', 'sloppy'] as Style[]) won ||= !!play(m.id, l, c, s).result?.won;
       assert.ok(won, `${m.id} on ${l}`);
     }
+});
+check('pinging all the time loses, and one or two good pings do not', () => {
+  const wins = (id: string, c: Player) => [1, 2, 3, 4].filter((s) => play(id, 'standard', c, s).result?.won).length;
+  let all = 0,
+    few = 0;
+  for (const id of ['convoy', 'rescue', 'iron-regent']) {
+    all += wins(id, 'pinger');
+    few += wins(id, 'picker');
+  }
+  assert.ok(all <= 3, `always pinging won ${all} of 12`);
+  assert.ok(few >= 8, `pinging twice won ${few} of 12`);
+});
+check('a captain who does nothing never wins', () => {
+  for (const m of MISSIONS)
+    for (const l of ['easy', 'standard', 'hard'] as LevelId[])
+      assert.ok(!play(m.id, l, 'idle', 1).result?.won, `${m.id} on ${l}`);
 });
 check('patrol numbers always give the same patrol', () => {
   for (let i = 1; i < 40; i++) assert.deepEqual(patrol(i), patrol(i));
