@@ -34,7 +34,7 @@ export class Deep {
   private fog = new THREE.FogExp2('#04161c', 0.0095);
   private top = new THREE.DirectionalLight('#a6dbe6', 1);
   private rim = new THREE.DirectionalLight('#3d8fa3', 0.6);
-  private fill = new THREE.HemisphereLight('#2f7484', '#04090b', 1);
+  private fill = new THREE.HemisphereLight('#2f7484', '#0f2a33', 1);
   private dome: THREE.Mesh;
   private bed: THREE.Mesh;
   private roof: THREE.Mesh;
@@ -66,6 +66,7 @@ export class Deep {
   private cam = new THREE.Vector3();
   private fresh = true;
   private lastTorp = new THREE.Vector3();
+  private lastH = 0;
   constructor(tex: THREE.Texture, mats: Record<string, THREE.Material>) {
     this.mats = mats;
     this.tex = tex;
@@ -367,7 +368,7 @@ export class Deep {
     this.booms.push({ o, t: 0, size: 13 * size });
     this.flash.position.copy(o.position);
     this.flash.intensity = 26000 * size;
-    for (let i = 0; i < 520 * size; i++) {
+    for (let i = 0; i < 900 * size; i++) {
       const a = Math.random() * 6.28,
         u = Math.random() * 2 - 1,
         s = Math.sqrt(1 - u * u),
@@ -380,7 +381,7 @@ export class Deep {
         u * v,
         Math.sin(a) * s * v,
         3 + Math.random() * 5,
-        0.12 + Math.random() ** 3,
+        0.06 + Math.random() ** 5 * 0.7,
       );
     }
     const d = this.camera.position.distanceTo(o.position);
@@ -399,7 +400,7 @@ export class Deep {
     if (this.follow) {
       if (torp) this.lastTorp.copy(torp.group.position);
       const p = this.lastTorp,
-        h = torp ? torp.group.rotation.y : 0;
+        h = torp ? (this.lastH = torp.group.rotation.y) : this.lastH;
       look.copy(p);
       if (torp) {
         const f = new THREE.Vector3(-Math.sin(h), 0, -Math.cos(h));
@@ -408,7 +409,9 @@ export class Deep {
           .copy(p)
           .addScaledVector(f, -13)
           .add(new THREE.Vector3(Math.cos(h) * 3.6, 2.6, -Math.sin(h) * 3.6));
-      } else want.copy(this.cam);
+      }
+      // After the hit, draw back slowly to watch the ship go down
+      else want.set(p.x + Math.sin(h) * 96 + Math.cos(h) * 46, -24, p.z + Math.cos(h) * 96 - Math.sin(h) * 46);
     } else {
       const c = Math.cos(this.pitch);
       look.set(y.x, -y.depth + 1.5, y.z);
@@ -421,7 +424,7 @@ export class Deep {
     const bed = -w.sea.floor(want.x, want.z) + 3,
       ice = w.sea.ice(want.x, want.z);
     want.y = clamp(want.y, bed, Math.max(bed, -1.2 - ice));
-    const k = this.fresh ? 1 : 1 - Math.exp(-real * (this.follow ? 7 : 9));
+    const k = this.fresh ? 1 : 1 - Math.exp(-real * (this.follow ? (torp ? 7 : 0.75) : 9));
     if (this.follow && torp && this.cam.distanceTo(want) < 60)
       this.cam.addScaledVector(this.seen.set(Math.sin(-torp.group.rotation.y), 0, -Math.cos(torp.group.rotation.y)), TORP_V * dt);
     this.cam.lerp(want, this.cam.distanceTo(want) > 160 ? 1 : k);
@@ -792,7 +795,7 @@ class Bubbles {
         depthWrite: false,
         uniforms: this.u,
         vertexShader:
-          'attribute vec3 aV, aT; uniform float uTime; varying float vA; void main() { float t = uTime - aT.x, k = t / aT.y; vec3 p = position; float d = (1.0 - exp(-t * 1.5)) / 1.5; p += aV * d; p.y += t * (0.8 + aT.z * 1.6); p.x += sin(t * 3.0 + aT.x * 9.0) * 0.12; vA = k > 1.0 || k < 0.0 || p.y > 0.0 ? 0.0 : (1.0 - k) * min(1.0, t * 6.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float z = -v.z; vA *= exp(-pow(z * 0.0088, 1.5)); gl_PointSize = vA > 0.0 ? clamp(aT.z * (1.0 + k * 1.4) * 900.0 / z, 1.0, 90.0) : 0.0; }',
+          'attribute vec3 aV, aT; uniform float uTime; varying float vA; void main() { float t = uTime - aT.x, k = t / aT.y; vec3 p = position; float d = (1.0 - exp(-t * 1.5)) / 1.5; p += aV * d; p.y += t * (0.8 + aT.z * 1.6); p.x += sin(t * 3.0 + aT.x * 9.0) * 0.12; vA = k > 1.0 || k < 0.0 || p.y > 0.0 ? 0.0 : (1.0 - k) * min(1.0, t * 6.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float z = -v.z; vA *= exp(-pow(z * 0.0088, 1.5)); gl_PointSize = vA > 0.0 ? clamp(aT.z * (1.0 + k * 1.4) * 900.0 / z, 1.0, 46.0) : 0.0; }',
         fragmentShader:
           'varying float vA; uniform vec3 uC; void main() { vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0; if (r > 1.0 || vA <= 0.0) discard; float rim = smoothstep(0.55, 0.95, r) * smoothstep(1.0, 0.92, r), spec = smoothstep(0.32, 0.0, length(p - vec2(-0.16, -0.18)) * 2.0); vec3 c = uC * 3.0 + vec3(0.05, 0.085, 0.09); gl_FragColor = vec4(c * (0.5 + rim * 1.6 + spec * 2.6), vA * (0.16 + rim * 0.6 + spec * 0.7)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       }),

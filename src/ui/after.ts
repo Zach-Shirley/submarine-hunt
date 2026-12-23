@@ -75,7 +75,9 @@ export function verdict(w: World): string {
     if (!w.fixes) return 'They heard something and searched, but they never pinned you down.';
     return `They pinned you down ${w.fixes === 1 ? 'once' : w.fixes === 2 ? 'twice' : `${w.fixes} times`}, and you got away.`;
   }
-  const cause = [...m].reverse().find((q) => q.tone === 'red' && q.why && end - q.t < 900);
+  // The first mistake after the last time they had lost you, not the last thing that happened
+  const calm = m.reduce((t, q) => (q.text.includes('lost you') ? q.t : t), -1),
+    cause = m.find((q) => q.tone === 'red' && q.why && q.t > calm && end - q.t < 900);
   if (w.you.sunk && cause) return `It began at ${clock(cause.t)}. ${cause.text}`;
   return w.result?.why ?? '';
 }

@@ -976,7 +976,7 @@ function advance(real: number, draw = true) {
     // After a torpedo is gone, stay a moment and then go back
     if (stage.deep.follow && !w.torps.some((k) => k.id === stage.deep.follow)) {
       followT += real;
-      if (followT > 4.5) setView(before === 'scope' ? 'room' : before);
+      if (followT > 9) setView(before === 'scope' ? 'room' : before);
     }
     if ((slowT += real) > 0.12) {
       slowT = 0;
@@ -984,7 +984,7 @@ function advance(real: number, draw = true) {
     }
     if (w.result) {
       endT += real;
-      if (endT > (w.you.sunk ? 5.5 : 4)) {
+      if (endT > (w.you.sunk ? 5.5 : stage.deep.follow ? 8.5 : 4)) {
         endT = 0;
         finish();
         return;

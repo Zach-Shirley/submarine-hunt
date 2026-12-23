@@ -6,7 +6,7 @@ A 3D submarine game that runs in the browser. You command one boat in dark water
 
 ![The control room and the chart](docs/room.jpg)
 
-![A freighter burning, seen through the periscope](docs/periscope.jpg)
+![A warship seen through the periscope](docs/periscope.jpg)
 
 ![The replay map after a mission](docs/replay.jpg)
 
@@ -55,7 +55,7 @@ npm run dev
 
 - The rules: the same orders always give the same mission, enemies search where they last knew you were, every mission can be won on every level, and damaged saves still load.
 - In Chrome: a script clicks through the first mission by following the guide, from the first tap to the replay map, every mission drawn, and touch at phone, sideways phone and tablet sizes.
-- Speed on built-in laptop graphics: about 60 frames a second or better in all three views at 1440 x 900.
+- Speed on built-in laptop graphics: about 60 frames a second or better in all three views at 1440 x 900. At 1920 x 1080 it gave 20 to 33, measured while other programs were using most of the same graphics chip, so the true figure is not known yet. The game lowers its sharpness by itself when it runs slowly.
 - An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. All were fixed.
 
 Not tested: real phones, Safari and Firefox. No person outside the project has played it yet, so the difficulty comes from scripted captains.
