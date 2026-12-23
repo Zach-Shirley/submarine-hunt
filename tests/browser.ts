@@ -63,7 +63,10 @@ async function fits(p: Page, where: string) {
     await hunt(p, 'h.skip(8)');
     // A 60% shot can miss, as it can for anyone: follow the guide and fire again
     if (
-      await hunt(p, "h.screen === 'game' && !h.world.torps.length && h.world.aim([...h.world.contacts.values()][0]).odds > 0.6")
+      await hunt(
+        p,
+        "h.screen === 'game' && !h.world.torps.length && h.world.contacts.size && h.world.aim([...h.world.contacts.values()][0]).odds > 0.6",
+      )
     )
       await p.click('[data-do=fire]');
   }
