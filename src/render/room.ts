@@ -90,7 +90,7 @@ export class Room {
   private dark = 0;
   private t = 0;
   private n = 0;
-  private drops: THREE.Points;
+  private drops: THREE.LineSegments;
   private mats: Record<string, THREE.Material>;
   constructor(tex: THREE.Texture, r: THREE.WebGLRenderer) {
     this.scene.background = new THREE.Color('#030202');
@@ -164,27 +164,36 @@ export class Room {
     s.rotation.set(0, -Math.PI / 2 - 0.02, 0);
     this.scene.add(s, this.glow);
     this.glow.position.set(1.35, 1.35, -1.28);
-    // Drips and spray for a damaged hull
-    const n = 160,
+    // Burst pipes for a damaged hull: thin streaks of water from up to three places
+    const n = 1500,
       g = new THREE.BufferGeometry(),
-      q = rng(3);
-    g.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(
-        Array.from({ length: n * 3 }, (_, i) => (i % 3 === 0 ? -1.9 + q() * 0.5 : i % 3 === 1 ? q() : -1.2 + q() * 0.6)),
-        3,
-      ),
-    );
-    this.drops = new THREE.Points(
+      q = rng(3),
+      seeds: number[] = [],
+      ends: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const v = [q(), q(), q(), i % 3];
+      seeds.push(...v, ...v);
+      ends.push(0, 0, 0, 1, 0, 0);
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(ends, 3));
+    g.setAttribute('aS', new THREE.Float32BufferAttribute(seeds, 4));
+    this.drops = new THREE.LineSegments(
       g,
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uT: { value: 0 } },
-        vertexShader:
-          'uniform float uT; varying float vA; void main() { float k = fract(position.y + uT * (0.9 + fract(position.x * 91.0) * 0.5)); vec3 p = vec3(-1.95 + k * (1.1 + fract(position.z * 37.0) * 0.8), 1.95 + k * 0.35 - k * k * 2.4, -1.15 + (fract(position.x * 53.0) - 0.5) * k * 0.9); vA = 1.0 - k; vec4 v = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; gl_PointSize = (4.0 + k * 9.0) / -v.z * 1.6; }',
+        blending: THREE.AdditiveBlending,
+        uniforms: { uT: { value: 0 }, uJets: { value: 0 } },
+        vertexShader: `attribute vec4 aS; uniform float uT, uJets; varying float vA;
+          void main() {
+            float k = fract(aS.x + uT * (1.15 + aS.y * 0.35)) - position.x * 0.022; float t = max(k, 0.0) * 0.95;
+            vec3 o = aS.w < 0.5 ? vec3(-1.5, 2.02, -1.5) : aS.w < 1.5 ? vec3(1.28, 2.0, -2.3) : vec3(-0.62, 2.28, -1.0);
+            vec3 d = aS.w < 0.5 ? vec3(2.1, 0.5, 0.5) : aS.w < 1.5 ? vec3(-1.9, 0.2, 0.9) : vec3(0.5, -0.6, 0.35);
+            float a = aS.y * 6.283, r = sqrt(aS.z) * 0.42; d += vec3(cos(a) * r * 0.6, sin(a) * r, cos(a + 1.0) * r);
+            vec3 p = o + d * t; p.y -= 4.6 * t * t; vA = aS.w < uJets && p.y > 0.0 ? (1.0 - k * 0.75) * (0.45 + 0.55 * aS.z) : 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
         fragmentShader:
-          'varying float vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vec3(0.6, 0.42, 0.36), (1.0 - r) * vA * 0.45); }',
+          'varying float vA; void main() { if (vA <= 0.0) discard; gl_FragColor = vec4(vec3(0.95, 0.6, 0.52) * vA * 0.5, 1.0); }',
       }),
     );
     this.drops.frustumCulled = false;
@@ -870,8 +879,10 @@ export class Room {
       m.emissive.set(ok ? '#48e0a8' : '#d03020');
       m.emissiveIntensity = ok ? 2 : 0.8;
     });
-    this.drops.visible = y.hull < 70;
-    (this.drops.material as THREE.ShaderMaterial).uniforms.uT.value = t;
+    this.drops.visible = y.hull < 75;
+    const leak = (this.drops.material as THREE.ShaderMaterial).uniforms;
+    leak.uT.value = t;
+    leak.uJets.value = y.hull < 28 ? 3 : y.hull < 52 ? 2 : 1;
     if (this.n % 3 === 1) this.draw(w);
     // The lamp swings slowly, so its shadows can be redrawn every third picture
     if (this.n++ % 3 === 0) this.lamp.shadow.needsUpdate = true;

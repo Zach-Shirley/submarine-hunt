@@ -47,6 +47,8 @@ export class Deep {
   private cans = new Map<object, THREE.Object3D>();
   private fixed = new THREE.Group();
   private bubbles: Bubbles;
+  private fish = new Fish();
+  private shoal = '';
   private booms: Boom[] = [];
   private flash = new THREE.PointLight('#ffb070', 0, 260, 1.6);
   private lamp = new THREE.SpotLight('#ffe2b0', 0, 90, 0.42, 0.7, 1.2);
@@ -250,6 +252,7 @@ export class Deep {
       this.rocks,
       this.fixed,
       this.bubbles.points,
+      this.fish.mesh,
       this.flash,
       this.lamp,
       this.lamp.target,
@@ -470,6 +473,20 @@ export class Deep {
     }
     this.booms = this.booms.filter((q) => q.t < 1.9);
     this.bubbles.update(this.u.uTime.value, this.u.uFogC.value);
+    // One shoal of fish lives in each 420 m square of sea, and circles its own spot as you pass
+    const gx = Math.round(y.x / 420),
+      gz = Math.round(y.z / 420),
+      key = `${gx} ${gz}`;
+    if (key !== this.shoal) {
+      const q = rng(gx * 7919 + gz * 104729 + 11);
+      q();
+      const x = gx * 420 + (q() - 0.5) * 240,
+        z = gz * 420 + (q() - 0.5) * 240,
+        low = w.sea.floor(x, z) - 14;
+      this.shoal = key;
+      this.fish.home.set(x, -clamp(y.depth + (q() - 0.4) * 26, w.sea.ice(x, z) + 14, low), z);
+    }
+    this.fish.update(this.u.uTime.value, b, this.u.uFogC.value, this.fog.density);
   }
   private sync(dt: number) {
     const w = this.w!,
@@ -661,6 +678,94 @@ const CAN = new THREE.CylinderGeometry(0.55, 0.55, 1.4, 14);
   const c = new Float32Array(CAN.attributes.position.count * 3).fill(0.12);
   CAN.setAttribute('color', new THREE.BufferAttribute(c, 3));
 })();
+/** A shoal of silver fish. The graphics chip moves them, so they cost almost nothing. */
+class Fish {
+  mesh: THREE.InstancedMesh;
+  home = new THREE.Vector3(1e6, 0, 0);
+  private u = {
+    uTime: { value: 0 },
+    uHome: { value: this.home },
+    uLight: { value: 1 },
+    uFogC: { value: new THREE.Color() },
+    uFog: { value: 0.006 },
+  };
+  constructor() {
+    const n = 260,
+      ring = [
+        [-0.5, 0, 0],
+        [-0.3, 0.1, 0.05],
+        [-0.05, 0.17, 0.075],
+        [0.2, 0.12, 0.05],
+        [0.4, 0.035, 0.015],
+      ],
+      p: number[] = [],
+      ix: number[] = [];
+    for (const [x, h, w] of ring)
+      for (const [a, b] of [
+        [0, 1],
+        [1, 0.1],
+        [0, -1],
+        [-1, 0.1],
+      ])
+        p.push(a * w, b * h, x);
+    for (let i = 0; i < ring.length - 1; i++)
+      for (let k = 0; k < 4; k++) {
+        const a = i * 4 + k,
+          b = i * 4 + ((k + 1) % 4);
+        ix.push(a, b, a + 4, b, b + 4, a + 4);
+      }
+    // Tail and back fin
+    const t = p.length / 3;
+    p.push(0, 0, 0.36, 0, 0.17, 0.6, 0, 0, 0.5, 0, -0.17, 0.6, 0, 0.15, -0.1, 0, 0.26, 0.08, 0, 0.12, 0.16);
+    ix.push(t, t + 1, t + 2, t, t + 2, t + 3, t + 4, t + 5, t + 6);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    const q = rng(77),
+      s = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      s[i * 4] = q();
+      s[i * 4 + 1] = q() + q() - 1;
+      s[i * 4 + 2] = q() + q() - 1;
+      s[i * 4 + 3] = q();
+    }
+    g.setAttribute('aS', new THREE.InstancedBufferAttribute(s, 4));
+    this.mesh = new THREE.InstancedMesh(
+      g,
+      new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        uniforms: this.u,
+        vertexShader: `attribute vec4 aS; uniform vec3 uHome; uniform float uTime; varying vec3 vN, vP; varying float vB;
+          vec3 path(float t) { float a = t * 0.11; return vec3(cos(a) * 34.0 + sin(a * 2.3) * 9.0, sin(a * 1.7) * 5.0, sin(a) * 26.0 + cos(a * 1.9) * 8.0); }
+          void main() {
+            float lag = aS.x * 9.0 + aS.w * 3.0, t = uTime + 400.0 - lag; vec3 c = path(t), f = normalize(path(t + 0.5) - c), r = normalize(cross(f, vec3(0.0, 1.0, 0.0))), u = cross(r, f);
+            float open = 0.75 + 0.35 * sin(uTime * 0.23 + aS.x * 3.0);
+            c += (r * aS.y * 9.0 + u * aS.z * 5.5) * open + vec3(sin(uTime * 0.7 + aS.w * 40.0), sin(uTime * 0.9 + aS.w * 70.0), cos(uTime * 0.6 + aS.w * 50.0)) * 0.5;
+            vec3 p = position; float k = p.z + 0.5; p.x += sin(uTime * (7.0 + aS.w * 3.0) - k * 5.0 + aS.w * 30.0) * 0.09 * k; p *= 1.0 + aS.w * 0.9;
+            vec3 w = uHome + c + r * p.x + u * p.y - f * p.z; vN = r * normal.x + u * normal.y - f * normal.z; vP = w; vB = position.y;
+            gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+        fragmentShader: `varying vec3 vN, vP; varying float vB; uniform vec3 uFogC; uniform float uLight, uFog;
+          void main() { vec3 n = normalize(vN), v = vP - cameraPosition; float d = length(v); v /= d; if (dot(n, v) > 0.0) n = -n;
+            float glint = pow(max(dot(reflect(v, n), normalize(vec3(0.28, 0.93, 0.2))), 0.0), 5.0);
+            vec3 c = mix(vec3(0.42, 0.52, 0.54), vec3(0.05, 0.085, 0.1), smoothstep(0.0, 0.1, vB)) * (0.07 + 0.32 * uLight * (0.45 + 0.55 * n.y)) + vec3(0.5, 0.75, 0.78) * glint * (0.05 + 0.7 * uLight);
+            c = mix(c, uFogC * (1.0 + 1.6 * max(v.y, 0.0) - 0.55 * max(-v.y, 0.0)), 1.0 - exp(-pow(uFog * d, 1.5)));
+            gl_FragColor = vec4(c, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+      }),
+      n,
+    );
+    this.mesh.frustumCulled = false;
+  }
+  update(t: number, light: number, fog: THREE.Color, density: number) {
+    this.u.uTime.value = t;
+    this.u.uLight.value = light;
+    this.u.uFogC.value.copy(fog);
+    this.u.uFog.value = density;
+  }
+}
 class Bubbles {
   points: THREE.Points;
   private a: THREE.BufferAttribute;
