@@ -89,6 +89,7 @@ export class Room {
   private lastD = 0;
   private dark = 0;
   private t = 0;
+  private n = 0;
   private drops: THREE.Points;
   private mats: Record<string, THREE.Material>;
   constructor(tex: THREE.Texture, r: THREE.WebGLRenderer) {
@@ -114,7 +115,7 @@ export class Room {
     this.scene.environment = pm.fromScene(env, 0.03).texture;
     this.scene.environmentIntensity = 0.62;
     pm.dispose();
-    const grime = (m: THREE.MeshStandardMaterial, k: number) => {
+    const grime = <T extends THREE.Material>(m: T, k: number) => {
       m.onBeforeCompile = (s) => {
         s.uniforms.uG = { value: tex };
         s.vertexShader = s.vertexShader
@@ -134,13 +135,14 @@ export class Room {
       return m;
     };
     this.mats = {
-      paint: grime(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.12 }), 0.5),
+      // Walls and people use a simple kind of shading: the full kind took most of each frame on built-in graphics
+      paint: grime(new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#3a342e', shininess: 26 }), 0.5),
       metal: grime(
         new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.88, side: THREE.DoubleSide }),
         0.2,
       ),
-      cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-      skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }),
+      cloth: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      skin: new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#33241c', shininess: 18 }),
     };
     this.shell();
     this.helmSide();
@@ -150,7 +152,8 @@ export class Room {
     // The sound screen
     const cv = document.createElement('canvas');
     cv.width = cv.height = 192;
-    this.sc = cv.getContext('2d')!;
+    // Kept in ordinary memory: copying it back from the graphics chip each time cost two thirds of the frame rate
+    this.sc = cv.getContext('2d', { willReadFrequently: true })!;
     this.screen = new THREE.CanvasTexture(cv);
     this.screen.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Mesh(
@@ -369,7 +372,6 @@ export class Room {
     });
     k.box('paint', 3, 3, 0.1, '#4c4e46', { at: [0, 1.2, -6.3] });
     this.addKit(k);
-    this.red(0.02, 2.62, -5.3, 4);
     this.red(-0.62, 3.1, -3.1, 7);
     this.red(0.86, 3.02, -0.6, 7);
     this.red(-0.8, 3.02, 1.6, 6);
@@ -673,7 +675,7 @@ export class Room {
     k.add('paint', new THREE.TorusGeometry(0.03, 0.008, 7, 16), '#c9c2b0', { at: [-0.55, 0.975, 0.28] });
     k.add('paint', new THREE.CircleGeometry(0.04, 18), '#1d110a', { at: [-0.5, 1.012, 0.28], turn: [-Math.PI / 2, 0, 0] });
     this.addKit(k);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.8), new THREE.MeshStandardMaterial({ map, roughness: 0.92 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.8), new THREE.MeshLambertMaterial({ map }));
     m.rotation.set(-Math.PI / 2, 0, 0.03);
     m.position.set(0.14, 0.929, 0.5);
     m.receiveShadow = true;
@@ -697,6 +699,7 @@ export class Room {
     this.lamp.shadow.mapSize.set(1024, 1024);
     this.lamp.shadow.bias = -0.002;
     this.lamp.shadow.radius = 5;
+    this.lamp.shadow.autoUpdate = false;
     this.lamp.shadow.camera.near = 0.1;
     this.hang.position.set(0.12, 3.05, 0.42);
     this.scene.add(this.hang);
@@ -869,7 +872,9 @@ export class Room {
     });
     this.drops.visible = y.hull < 70;
     (this.drops.material as THREE.ShaderMaterial).uniforms.uT.value = t;
-    this.draw(w);
+    if (this.n % 3 === 1) this.draw(w);
+    // The lamp swings slowly, so its shadows can be redrawn every third picture
+    if (this.n++ % 3 === 0) this.lamp.shadow.needsUpdate = true;
     const c = this.camera,
       s = calm ? 0 : this.shake * this.shake * 0.09,
       tall = aspect < 1.25;
@@ -892,7 +897,7 @@ export class Room {
   /** The round screen: every sound as a glow at its direction. */
   private draw(w: World) {
     const c = this.sc;
-    c.fillStyle = 'rgba(2,14,14,.16)';
+    c.fillStyle = 'rgba(2,14,14,.34)';
     c.fillRect(0, 0, 192, 192);
     c.save();
     c.translate(96, 96);

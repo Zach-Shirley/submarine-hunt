@@ -184,7 +184,7 @@ export const MISSIONS: Mission[] = [
         loop: true,
       },
     ],
-    mines: [{ x: 0, z: 330, w: 2700, d: 620, n: 84, seed: 5 }],
+    mines: [{ x: 0, z: 330, w: 2700, d: 560, n: 62, seed: 5 }],
     goals: [
       { kind: 'sink', text: 'Sink the anchored tanker', need: 1 },
       { kind: 'slip', text: 'Slip away' },

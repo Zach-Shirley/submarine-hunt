@@ -374,7 +374,7 @@ export class World {
     c.known = true;
     const n = [...this.contacts.values()].filter((o) => o.known && o.kind === c.kind).length,
       many = this.boats.filter((b) => b.kind === c.kind).length > 1;
-    c.label = many ? `${NAMES[c.kind]} ${n}` : NAMES[c.kind];
+    c.label = many ? `${NAMES[c.kind]} ${n}` : (this.find(c.id)?.name ?? NAMES[c.kind]);
   }
   /** A noise loud enough for everyone, at its known loudness. */
   private loudNoise(x: number, z: number, depth: number, level: number, why: string, known = level) {
@@ -1086,7 +1086,7 @@ export class World {
       if (Math.hypot(m.x - y.x, m.z - y.z) < 17 && Math.abs(m.depth - y.depth) < 15) {
         m.gone = m.seen = true;
         this.blast(m.x, m.z, m.depth, 1);
-        this.hurt(55, 'You hit a mine.');
+        this.hurt(47, 'You hit a mine.');
         this.loudNoise(m.x, m.z, m.depth, PING, 'a mine go off');
       }
     }

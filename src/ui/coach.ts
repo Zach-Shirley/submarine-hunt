@@ -36,7 +36,7 @@ export class Coach {
       },
     },
     {
-      text: 'Now turn across the sound, not towards it. Tap the chart to the right of your boat.',
+      text: 'Now turn across the sound, not towards it. Tap the chart to the left of your boat.',
       show: 'chart',
       done: (w, c) => Math.abs(wrap(w.you.h - c.h0)) > 0.35,
     },
@@ -76,12 +76,20 @@ export class Coach {
       return;
     }
     if (this.on) {
+      // Someone who fires early skips ahead
+      if (w.fired > 0 && this.i < 5) {
+        this.i = 5;
+        this.since = now;
+      }
       const s = this.steps[this.i];
       if (now - this.since > 1.6 && s.done(w, this) && this.i < this.steps.length - 1) {
         this.i++;
         this.since = now;
       }
       this.text = this.steps[this.i].text;
+      const q = [...w.contacts.values()][0];
+      if (this.i === 3 && now - this.since > 25 && w.t > 110 && q && w.aim(q).odds < 0.15 && Math.sin(w.you.h) > 0.1)
+        this.text = 'The directions are not crossing, because you are moving along with the ship. Turn left, to the west.';
       this.show = this.steps[this.i].show ?? '';
     } else {
       this.text = now < this.tipT ? this.tip : '';

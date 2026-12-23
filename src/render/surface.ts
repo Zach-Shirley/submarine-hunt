@@ -23,7 +23,7 @@ export function waveAt(x: number, z: number, t: number, k: number): number {
 const SKY = /* glsl */ `
 uniform vec3 uMoon, uHaze; uniform float uMoonlight, uFog, uTime, uStorm; uniform sampler2D uCloud;
 vec3 skyBase(vec3 d) { float y = max(d.y, 0.0), m = max(dot(d, uMoon), 0.0);
-  vec3 c = mix(uHaze, vec3(0.0035, 0.0075, 0.0165), 1.0 - exp(-y * 4.2));
+  vec3 c = mix(uHaze, vec3(0.012, 0.02, 0.036), 1.0 - exp(-y * 5.5));
   c += vec3(0.5, 0.6, 0.72) * (pow(m, 7.0) * 0.032 + pow(m, 60.0) * 0.13 + pow(m, 600.0) * 0.4) * uMoonlight * (1.0 - uFog * 0.6);
   return mix(c, uHaze * 1.15, uFog * exp(-y * 2.5)); }`;
 interface Shown {
@@ -37,7 +37,7 @@ export class Surface {
   u: Record<string, THREE.IUniform>;
   /** Where the periscope points, as a compass direction. */ yaw = 0;
   pitch = 0;
-  zoom = 1;
+  zoom = 1.4;
   height = 1.35;
   wet = 0;
   private sea: THREE.Mesh;
@@ -83,7 +83,7 @@ export class Surface {
           vec3 side = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))), up = cross(side, uMoon); vec2 mp = vec2(dot(d, side), dot(d, up)) / 0.0125; float mr = length(mp);
           if (m > 0.0 && mr < 1.05) { float sea = texture2D(uCloud, mp * 0.21 + 0.4).r; c = mix(c, vec3(0.95, 0.93, 0.85) * (1.25 - 0.75 * smoothstep(0.42, 0.62, sea)) * (1.0 - 0.25 * mr * mr) * 1.5 * uMoonlight, smoothstep(1.03, 0.97, mr) * (1.0 - uFog * 0.7)); }
           if (d.y > 0.0) for (int i = 0; i < 2; i++) { float hh = i == 0 ? 0.055 : 0.1; vec2 p = d.xz / (d.y + 0.1) * hh + vec2(uTime * 0.0012, uTime * 0.0005) * (1.0 + float(i)); float n = texture2D(uCloud, p).r * 0.62 + texture2D(uCloud, p * 3.1).g * 0.26 + texture2D(uCloud, p * 8.0).b * 0.12, cov = mix(0.54, 0.34, uStorm), a = smoothstep(cov, cov + 0.17, n);
-            float edge = 1.0 - smoothstep(cov + 0.02, cov + 0.2, n); vec3 lit = vec3(0.5, 0.58, 0.7) * uMoonlight * (0.014 + pow(max(m, 0.0), 5.0) * (0.06 + 0.42 * edge) + pow(max(m, 0.0), 40.0) * 0.5 * edge); vec3 cc = uHaze * 0.55 + lit; c = mix(c, cc, a * smoothstep(0.0, 0.1, d.y) * 0.93); }
+            float edge = 1.0 - smoothstep(cov + 0.02, cov + 0.2, n); vec3 lit = vec3(0.5, 0.58, 0.7) * uMoonlight * (0.014 + pow(max(m, 0.0), 5.0) * (0.06 + 0.42 * edge) + pow(max(m, 0.0), 40.0) * 0.5 * edge); vec3 cc = uHaze * 0.5 + lit; c = mix(c, cc, a * smoothstep(0.0, 0.1, d.y) * 0.93); }
           gl_FragColor = vec4(c, 1.0);  gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2));
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -127,7 +127,7 @@ export class Surface {
           vec2 a = texture2D(uCloud, p / 21.0 + vec2(uTime * 0.021, uTime * 0.013)).rg - 0.5, b = texture2D(uCloud, p / 7.3 - vec2(uTime * 0.034, -uTime * 0.02)).gb - 0.5, c2 = texture2D(uCloud, p / 2.1 + vec2(uTime * 0.05, -uTime * 0.04)).br - 0.5;
           float nf = 1.0 / (1.0 + d * 0.012), rough = 0.35 + 0.75 * uSwell;
           vec3 N = normalize(vN + vec3(a.x * 0.42 + b.x * 0.3 + c2.x * 0.24 * nf, 0.0, a.y * 0.42 + b.y * 0.3 + c2.y * 0.24 * nf) * rough * (0.45 + 0.55 * nf));
-          vec3 R = reflect(V, N); R.y = abs(R.y); float F = 0.02 + 0.98 * pow(1.0 - max(dot(-V, N), 0.0), 5.0); F = min(F, 0.72);
+          vec3 R = reflect(V, N); R.y = abs(R.y); float F = 0.02 + 0.98 * pow(1.0 - max(dot(-V, N), 0.0), 5.0); F = min(F, 0.5);
           vec3 deep = vec3(0.0022, 0.0062, 0.0088) + vec3(0.003, 0.012, 0.012) * smoothstep(0.0, 1.0, vH / (0.8 * uSwell + 0.2)) * uMoonlight;
           vec3 col = mix(deep, skyBase(R), F);
           // Moon glitter: sharp sparks close by, a soft road further off
@@ -170,7 +170,7 @@ export class Surface {
     this.moonlight.intensity = 0.3 * moon;
     this.fill.intensity = 0.1 + 0.12 * moon;
     (this.scene.fog as THREE.FogExp2).density = 0.00017 + 0.0009 * (p.fog ?? 0);
-    const hz = new THREE.Color(0.045, 0.066, 0.09).multiplyScalar(0.75 + moon * 0.5);
+    const hz = new THREE.Color(0.125, 0.17, 0.215).multiplyScalar(0.75 + moon * 0.5);
     this.u.uHaze.value.copy(hz);
     (this.scene.fog as THREE.FogExp2).color.setRGB(hz.r ** 2.2, hz.g ** 2.2, hz.b ** 2.2);
     this.yaw = w.you.h;

@@ -64,7 +64,7 @@ ui.innerHTML = `
     <div class="coach" hidden role="status"></div>
     <div class="lens" hidden><svg viewBox="-100 -100 200 200"><defs><radialGradient id="lg"><stop offset=".86" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".85"/></radialGradient></defs>
       <path fill-rule="evenodd" fill="#050303" d="M-900-900H900V900H-900zM0-92A92 92 0 1 0 0 92 92 92 0 1 0 0-92z"/><circle r="92" fill="url(#lg)"/>
-      <g stroke="#e9e1cc" stroke-opacity=".62" stroke-width=".5"><path d="M-84 0H-6M6 0H84M0-84V-6M0 6V84"/><path class="ticks" d=""/></g><circle class="ring" r="13" fill="none" stroke="#5fd8c8" stroke-width="1.6" stroke-dasharray="0 100" pathLength="100" transform="rotate(-90)"/></svg><p class="look"></p></div>
+      <g stroke="#e9e1cc" stroke-opacity=".62" stroke-width=".5"><path d="M-84 0H-9M9 0H84M0-84V-9M0 9V84"/><path class="ticks" d=""/></g><circle class="ring" r="21" fill="none" stroke="#5fd8c8" stroke-width="1" stroke-dasharray="0 100" pathLength="100" transform="rotate(-90)"/></svg><p class="look"></p></div>
     <div class="log" aria-live="polite"></div>
     <div class="tabs">
       <button data-view="room">${ICONS.room}<span>Room</span></button><button data-view="outside">${ICONS.outside}<span>Outside</span></button><button data-view="scope">${ICONS.scope}<span>Periscope</span></button>
@@ -314,7 +314,7 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   chart.setWorld(w);
   strip.clear();
   setView('room');
-  note(m.tip, 'bone', 9);
+  if (!m.teach) note(m.tip, 'bone', 9);
   refresh();
 }
 function finish() {
@@ -368,7 +368,11 @@ function setView(v: View) {
       wantScope = false;
       w.scope = true;
       const c = w.contacts.get(chart.picked);
-      if (mode !== 'scope') stage.surface.yaw = c ? c.b : w.you.h;
+      if (mode !== 'scope') {
+        stage.surface.yaw = c ? c.b : w.you.h;
+        stage.surface.zoom = 1.4;
+        stage.surface.pitch = 0;
+      }
       audio.play('scope');
     }
   }
@@ -634,6 +638,13 @@ const depthTo = (e: PointerEvent) => {
 };
 drag(gauge.canvas, { down: depthTo, move: (_x, _y, e) => depthTo(e) });
 drag($('.over'), {
+  tap: () => {
+    if (mode === 'scope') stage.surface.zoom = stage.surface.zoom > 2 ? 1.4 : 4;
+  },
+  pinch: (f) => {
+    if (mode === 'scope') stage.surface.zoom = clamp(stage.surface.zoom / f, 1, 5);
+    else stage.deep.dist = clamp(stage.deep.dist * f, 34, 130);
+  },
   move: (dx, dy) => {
     const k = 1 / view.clientHeight;
     if (mode === 'scope') {
@@ -937,7 +948,7 @@ function advance(real: number, draw = true) {
         ? now < hold
           ? `${b.name === NAMES[b.kind] ? NAMES[b.kind] : b.name}, ${far(Math.hypot(b.x - w.you.x, b.z - w.you.z))}. Marked on the chart.`
           : 'Hold steady to measure it.'
-        : `${degrees(stage.surface.yaw)}° ${wind(stage.surface.yaw)}. Drag to look around.`;
+        : `${degrees(stage.surface.yaw)}° ${wind(stage.surface.yaw)}. Drag to look around, tap to zoom.`;
     }
     // After a torpedo is gone, stay a moment and then go back
     if (stage.deep.follow && !w.torps.some((k) => k.id === stage.deep.follow)) {
@@ -991,6 +1002,7 @@ function advance(real: number, draw = true) {
     }
   });
 }
+let drawn = 0;
 function loop(t: number) {
   requestAnimationFrame(loop);
   if (document.hidden) return;
@@ -999,6 +1011,7 @@ function loop(t: number) {
   lastFrame = t;
   const real = Math.min(0.1, ms / 1000);
   if (ms < 200 && screen !== 'after') stage.pace(ms);
+  drawn++;
   advance(real);
   audio.update(screen === 'game' ? w : null, mode, real);
 }
@@ -1031,6 +1044,29 @@ window.hunt = {
   },
   setView,
   pause,
+  /** Lets a scripted captain play for a while, for testing the pictures and pages. */
+  auto: async (style: 'careful' | 'sloppy' | 'reckless', secs: number, seed = 1) => {
+    const { Captain } = await import('./sim/captains.ts'),
+      c = new Captain(w, style, seed),
+      me = w;
+    for (let i = 0; i < secs * 10 && w === me && screen === 'game' && !w.result; i++) {
+      c.tick();
+      advance(0.1, false);
+    }
+    return w.t;
+  },
+  fps: async (secs: number) => {
+    let n = 0;
+    const t = performance.now(),
+      d = drawn;
+    while (performance.now() - t < secs * 1000) (await new Promise((r) => requestAnimationFrame(r)), n++);
+    return {
+      shown: +((drawn - d) / secs).toFixed(1),
+      triangles: stage.r.info.render.triangles,
+      calls: stage.r.info.render.calls,
+      sharp: stage.r.getPixelRatio(),
+    };
+  },
 };
 
 // --- Go

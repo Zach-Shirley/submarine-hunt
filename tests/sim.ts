@@ -1,0 +1,116 @@
+// Checks the rules without drawing anything: node tests/sim.ts
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Captain, type Style } from '../src/sim/captains.ts';
+import { MISSIONS, missionById, patrol } from '../src/sim/missions.ts';
+import type { LevelId } from '../src/sim/types.ts';
+import { World } from '../src/sim/world.ts';
+
+const play = (id: string, level: LevelId, style: Style, seed: number) => {
+  const w = new World(missionById(id), level, seed),
+    c = new Captain(w, style, seed);
+  while (!w.result && w.t < 2700) {
+    c.tick();
+    w.step();
+  }
+  return w;
+};
+const check = (name: string, f: () => void) => {
+  const t = performance.now();
+  f();
+  console.log(`ok  ${name} (${Math.round(performance.now() - t)} ms)`);
+};
+check('the same orders give the same mission', () => {
+  const a = play('convoy', 'standard', 'sloppy', 4),
+    b = play('convoy', 'standard', 'sloppy', 4);
+  assert.equal(a.t, b.t);
+  assert.deepEqual(
+    a.events.map((e) => e.text),
+    b.events.map((e) => e.text),
+  );
+});
+check('enemy minds are never given your position', () => {
+  const s = readFileSync(new URL('../src/sim/mind.ts', import.meta.url), 'utf8').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/\byou\b|\bWorld\b|\bboats\b/.test(s), 'mind.ts must not reach into the world');
+});
+check('a silent boat far away is never found', () => {
+  for (let s = 1; s <= 4; s++) {
+    const w = new World(missionById('convoy'), 'hard', s);
+    w.you.x = -3500;
+    w.you.z = 3600;
+    w.setGear(0);
+    w.setDepth(120);
+    w.you.v = 0;
+    for (let i = 0; i < 6000; i++) w.step();
+    assert.equal(w.firstHeard, -1);
+  }
+});
+check('they search where they last knew you were, not where you are', () => {
+  let fair = 0;
+  for (let s = 1; s <= 5; s++) {
+    const w = new World(missionById('convoy'), 'standard', s);
+    for (let i = 0; i < 600; i++) w.step();
+    const e = w.boats.find((b) => b.kind === 'escort')!;
+    w.you.x = e.x + 900;
+    w.you.z = e.z + 600;
+    w.ping();
+    const old = { x: w.you.x, z: w.you.z };
+    assert.ok(w.fleet.belief, 'a ping should give you away');
+    // Lift the boat out of the way, silent. If they cheated, their guess would follow it
+    w.you.x -= 4200;
+    w.you.z += 3200;
+    w.you.v = 0;
+    w.setGear(0);
+    w.setDepth(140);
+    for (let i = 0; i < 900; i++) w.step();
+    const b = w.fleet.belief;
+    if (!b || Math.hypot(b.mx - old.x, b.mz - old.z) < Math.hypot(b.mx - w.you.x, b.mz - w.you.z)) fair++;
+  }
+  assert.equal(fair, 5);
+});
+check('a careless captain can win the first missions on Easy', () => {
+  for (const id of ['first-shot', 'cold-water', 'convoy']) {
+    let n = 0;
+    for (let s = 1; s <= 4; s++) if (play(id, 'easy', 'sloppy', s).result?.won) n++;
+    assert.ok(n >= 3, `${id}: ${n} of 4`);
+  }
+});
+check('every mission can be won on every level', () => {
+  for (const m of MISSIONS)
+    for (const l of ['easy', 'standard', 'hard'] as LevelId[]) {
+      let won = false;
+      for (let s = 1; s <= 9 && !won; s++)
+        for (const c of ['careful', 'sloppy'] as Style[]) won ||= !!play(m.id, l, c, s).result?.won;
+      assert.ok(won, `${m.id} on ${l}`);
+    }
+});
+check('patrol numbers always give the same patrol', () => {
+  for (let i = 1; i < 40; i++) assert.deepEqual(patrol(i), patrol(i));
+});
+const store = new Map<string, string>();
+Object.assign(globalThis, {
+  localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+  matchMedia: () => ({ matches: false }),
+});
+const { load } = await import('../src/ui/save.ts');
+check('damaged saves still load', () => {
+  for (const s of [
+    '',
+    '{',
+    'null',
+    '[]',
+    '7',
+    '{"won":7,"volume":"x","level":"no"}',
+    '{"won":{"first-shot":null,"convoy":{"easy":99}},"volume":9}',
+  ]) {
+    store.set('submarine-hunt:save', s);
+    const v = load();
+    assert.equal(v.level, 'easy');
+    assert.equal(v.volume, 0.7);
+  }
+  store.set('submarine-hunt:save', '{"won":{"convoy":{"easy":5}},"level":"hard","muted":true}');
+  const v = load();
+  assert.equal(v.won.convoy.easy, 5);
+  assert.equal(v.level, 'hard');
+  assert.ok(v.muted);
+});

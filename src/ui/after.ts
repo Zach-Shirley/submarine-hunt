@@ -21,8 +21,17 @@ export function moments(w: World): Moment[] {
       add = (text: string, tone: Moment['tone'], why?: string) => out.push({ t: e.t, text, tone, why });
     if (e.kind === 'heard' || e.kind === 'fixed') {
       let why = '';
-      if (/your (ping|torpedo)|mine|periscope|see|saw/i.test(e.text))
-        why = /ping/i.test(e.text) && !/found|echo/i.test(e.text) ? 'A ping can be heard across the whole area.' : '';
+      if (/found you with a ping/.test(e.text))
+        why = `Slow and quiet does not hide you from a ping. You were ${Math.round(f.you.d)} m deep${
+          !layer
+            ? ''
+            : f.you.d < layer
+              ? ', above the cold line. Below it, most of the ping would have missed you'
+              : ', below the cold line, but close enough for a strong echo'
+        }.`;
+      else if (/saw|see/.test(e.text)) why = 'A raised periscope can be seen from nearby. Use it for a few seconds at a time.';
+      else if (/heard your ping/.test(e.text)) why = 'A ping can be heard across the whole area.';
+      else if (/torpedo|mine/.test(e.text)) why = '';
       else {
         const g = f.you.v > 11 ? 3 : f.you.v > 6 ? 2 : f.you.v > 1.5 ? 1 : 0;
         why = `You were at ${GEARS[g]}, ${Math.round(f.you.d)} m deep, and could be heard from ${far(f.you.far)}.`;

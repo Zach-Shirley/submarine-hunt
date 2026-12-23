@@ -60,7 +60,7 @@ export class Chart {
   }
   /** Shades the seabed once for each mission, with depth lines every 25 metres. */
   private paintBed(w: World) {
-    const n = 360,
+    const n = 640,
       s = (this.bedSize = w.plan.sea.size * 1.45),
       b = (this.bed = document.createElement('canvas'));
     b.width = b.height = n;
@@ -76,17 +76,18 @@ export class Chart {
           sh = clamp(1 - v / 190, 0, 1),
           r = d[q + (i < n - 1 ? 1 : 0)],
           u = d[q + (j < n - 1 ? n : 0)],
-          line = Math.floor(v / 25) !== Math.floor(r / 25) || Math.floor(v / 25) !== Math.floor(u / 25),
-          relief = clamp((r - v + (u - v)) * 0.9, -9, 9),
+          // How close this spot is to a depth line, measured in pixels, so lines come out smooth
+          slope = Math.max(0.12, Math.hypot(r - v, u - v)),
+          off = Math.abs(v / 25 - Math.round(v / 25)) * 25,
+          line = clamp(1.25 - off / slope, 0, 1) * clamp(slope * 2.4, 0.25, 1),
+          relief = clamp((r - v + (u - v)) * 1.7, -12, 12),
           grain = (noise(i * 0.9, j * 0.9, 3) - 0.5) * 3;
         let R = 9 + sh * 46 + relief + grain,
           G = 17 + sh * 44 + relief + grain,
           B = 23 + sh * 36 + relief + grain;
-        if (line) {
-          R += 17;
-          G += 21;
-          B += 22;
-        }
+        R += 20 * line;
+        G += 25 * line;
+        B += 26 * line;
         const ice = w.sea.ice((i / n - 0.5) * 2 * s, (j / n - 0.5) * 2 * s);
         if (ice > 1) {
           const e = (i + j) % 6 < 1 ? 30 : 12 + ice * 0.9;
@@ -124,9 +125,9 @@ export class Chart {
       c = Math.min(c, z - r);
       d = Math.max(d, z + r);
     }
-    const k = clamp(Math.max((b - a) / (this.w - 40), (d - c) / (this.h - 70)), 2.6, 26);
+    const k = clamp(Math.max((b - a) / (this.w - 40), (d - c) / (this.h - 84)), 2.6, 26);
     this.x = lerp(this.x, (a + b) / 2, e);
-    this.z = lerp(this.z, (c + d) / 2, e);
+    this.z = lerp(this.z, (c + d) / 2 - 15 * k, e);
     this.k = Math.exp(lerp(Math.log(this.k), Math.log(k), e));
   }
   zoom(f: number, px = this.w / 2, py = this.h / 2) {
@@ -336,7 +337,8 @@ export class Chart {
     c.stroke();
     c.setLineDash([]);
     // Clouds: every place each sound could be
-    const list = [...w.contacts.values()];
+    const list = [...w.contacts.values()],
+      names: [string, number, number, number, boolean][] = [];
     for (const q of list) {
       const b = q.belief,
         on = q.id === this.picked,
@@ -383,8 +385,11 @@ export class Chart {
         }
         if (q.known) this.ship(px, py, v > 0.8 ? h : 0, q.kind, on ? '#aef5ea' : TEAL);
       }
-      this.text(q.label, px, py + Math.max(18, Math.min(60, (b.b * 1.5) / this.k + 12)), on ? '#c9fff6' : TEAL, on ? 15 : 14);
+      names.push([q.label, px, py, Math.max(18, Math.min(60, (b.b * 1.5) / this.k + 12)), on]);
     }
+    this.used = [[X - 16, Y - 16, X + 16, Y + 16]];
+    names.sort((a, b) => +b[4] - +a[4]);
+    for (const [s, x, y, g, on] of names) this.label(s, x, y, g, on ? '#c9fff6' : TEAL, on ? 15 : 14, on);
     // Where the shot would go
     const pick = w.contacts.get(this.picked);
     if (pick && w.left > 0 && !w.result) {
@@ -491,7 +496,7 @@ export class Chart {
         c.stroke();
         c.lineWidth *= 0.5;
       }
-      if (a.text) this.text(a.text, X + Math.sin(a.b) * (r + 34), Y - Math.cos(a.b) * (r + 34), a.color, 15);
+      if (a.text) this.label(a.text, X + Math.sin(a.b) * (r + 34), Y - Math.cos(a.b) * (r + 34), 0, a.color, 15, false);
       c.globalAlpha = 1;
     }
   }
@@ -510,6 +515,31 @@ export class Chart {
     c.lineTo(x + l, y - 4);
     c.stroke();
     this.text(m < 1000 ? `${m} m` : `${m / 1000} km`, x + l / 2, y - 10, 'rgba(233,225,204,.8)', 12);
+  }
+  private used: [number, number, number, number][] = [];
+  /** Writes a name where it does not cover another one; less important names give way. */
+  private label(s: string, x: number, y: number, gap: number, color: string, size: number, must: boolean) {
+    const c = this.c;
+    c.font = `600 ${size * this.big}px "Sofia Sans Condensed", sans-serif`;
+    const w = c.measureText(s).width + 8,
+      h = size * this.big + 3;
+    for (const [dx, dy] of [
+      [0, gap],
+      [0, -gap],
+      [w / 2 + 14, 0],
+      [-w / 2 - 14, 0],
+      [w / 2 + 10, gap],
+      [-w / 2 - 10, -gap],
+    ]) {
+      const X = clamp(x + dx, w / 2 + 2, Math.max(w / 2 + 2, this.w - w / 2 - 2)),
+        Y = clamp(y + dy, 44, this.h - 12),
+        r: [number, number, number, number] = [X - w / 2, Y - h / 2, X + w / 2, Y + h / 2];
+      if (this.used.some((u) => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1])) continue;
+      this.used.push(r);
+      this.text(s, X, Y, color, size);
+      return;
+    }
+    if (must) this.text(s, x, clamp(y + gap, 44, this.h - 12), color, size);
   }
   /** Which contact is under a finger. */
   at(px: number, py: number, w: World) {
