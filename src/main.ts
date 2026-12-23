@@ -37,6 +37,12 @@ let screen: Screen = 'title',
   mode: View = 'room',
   before: View = 'room',
   rate = 0,
+  quick = 0, // time running faster by itself
+  quickOff = false,
+  hinted = false,
+  busyT = 0,
+  order = '',
+  askT = -99,
   calmed = -99,
   paused = false,
   now = 0,
@@ -250,10 +256,10 @@ function help() {
   <p>With a mouse or a finger: tap the chart to steer there, tap a cloud to choose it, drag the depth column, drag the view to look around.</p>`);
 }
 function options() {
-  const c = (k: 'calm' | 'noflash' | 'big' | 'hints' | 'muted', t: string) =>
+  const c = (k: 'calm' | 'noflash' | 'big' | 'hints' | 'quick' | 'muted', t: string) =>
     `<label class="check"><input type="checkbox" data-opt="${k}" ${save[k] ? 'checked' : ''}><span>${t}</span></label>`;
   modal(`<h2>Settings</h2><label class="slide"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${save.volume}" data-opt="volume"></label>
-  ${c('muted', 'Mute all sound')}${c('calm', 'No camera shake')}${c('noflash', 'Softer flashes')}${c('big', 'Larger writing')}${c('hints', 'Explain new dangers')}
+  ${c('muted', 'Mute all sound')}${c('calm', 'No camera shake')}${c('noflash', 'Softer flashes')}${c('big', 'Larger writing')}${c('hints', 'Explain new dangers')}${c('quick', 'Speed up quiet stretches')}
   <p class="note">Everything you can hear is also shown: on the direction strip, as arcs around your boat, and in words.</p>`);
 }
 function modal(html: string, close = 'Close') {
@@ -263,6 +269,11 @@ function modal(html: string, close = 'Close') {
   d.innerHTML = `<div role="dialog" aria-modal="true">${html}<div class="row"><button class="main" data-do="shut">${close}</button></div></div>`;
   ui.append(d);
   $('.main', d).focus({ preventScroll: true });
+  // Say so when there is more to read below
+  const box = d.firstElementChild as HTMLElement,
+    more = () => $('.row', box).classList.toggle('more', box.scrollTop + box.clientHeight < box.scrollHeight - 12);
+  box.addEventListener('scroll', more, { passive: true });
+  more();
 }
 function pause(on = !paused) {
   if (screen !== 'game' || w.result) return;
@@ -297,6 +308,11 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   coach = new Coach(!!m.teach, touch);
   if (m.teach) w.setGear(0);
   seen = rate = 0;
+  quick = 0;
+  quickOff = false;
+  busyT = 12;
+  order = '';
+  askT = -99;
   acc = 0;
   now = 0;
   paused = false;
@@ -369,6 +385,17 @@ function setView(v: View) {
   if (v === 'scope') {
     if (w.sea.ice(w.you.x, w.you.z) >= 1) return note('There is ice above you. Find open water first.', 'amber');
     if (!w.canScope) {
+      // Coming up is a risk, so it takes a second tap
+      if (w.you.depth > SCOPE + 12 && !wantScope && now - askT > 6) {
+        askT = now;
+        note(
+          `The periscope needs the boat near the surface, where it is easier to hear and see. Tap again to come up from ${Math.round(w.you.depth)} to ${SCOPE} metres.`,
+          'amber',
+          6,
+        );
+        return tabs();
+      }
+      askT = -99;
       wantScope = true;
       w.setDepth(SCOPE);
       if (w.gear > 2) w.setGear(1);
@@ -407,6 +434,7 @@ function tabs() {
     b.classList.toggle('wait', b.dataset.view === 'scope' && wantScope);
   }
   $('.lens').hidden = mode !== 'scope';
+  put('[data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
 }
 function gear(g: number) {
   if (g === w.gear) return;
@@ -439,8 +467,10 @@ const act: Record<string, () => void> = {
   go: () => begin(mission),
   retry: () => begin(mission),
   shut: () => {
+    // Closing Settings or help goes back to the pause menu, not straight into the sea
+    const sub = paused && !$('.modal [data-do=leave]');
     $('.modal')?.remove();
-    if (paused) pause(false);
+    if (paused) pause(sub);
   },
   restart: () => {
     audio.quiet(false);
@@ -461,7 +491,11 @@ const act: Record<string, () => void> = {
   help2: help,
   pause: () => pause(),
   time: () => {
-    rate = (rate + 1) % RATES.length;
+    if (quick) {
+      quick = 0;
+      quickOff = true;
+      note('Time stays at normal speed for the rest of this mission, unless you tap here again.', 'bone');
+    } else rate = (rate + 1) % RATES.length;
     refresh();
   },
   ping: () => {
@@ -548,7 +582,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'enter') fire();
   else if (k === 'q') act.decoy();
   else if (k === 't') act.time();
-  else if (k === 'p' || k === 'escape') pause();
+  else if (k === 'p' || k === 'escape') $('.modal') ? act.shut() : pause();
   else if (k === '1') setView('room');
   else if (k === '2') setView('outside');
   else if (k === '3') setView('scope');
@@ -702,6 +736,10 @@ function hear(e: Event) {
         : wrap(e.b - w.you.h),
     s = e.size ?? 0.5,
     easy = w.level.id === 'easy';
+  if (e.kind === 'foeping' ? s > 0.75 : URGENT.has(e.kind)) {
+    busyT = now + (e.kind === 'contact' ? 3 : e.kind === 'foeping' ? 5 : 20);
+    quick = 0;
+  }
   // Danger brings time back to normal. Pings from far away do not: some warships ping all the time
   if (
     rate &&
@@ -846,9 +884,10 @@ function refresh() {
   if (!c && chart.picked) chart.picked = [...w.contacts.values()].find((q) => q.known && q.kind !== 'raft')?.id ?? 0;
   for (const b of hud.querySelectorAll<HTMLElement>('[data-gear]'))
     b.setAttribute('aria-pressed', String(+b.dataset.gear! === w.gear));
-  put('.time b', `×${RATES[rate]}`);
-  $('.time').classList.toggle('on', rate > 0);
+  put('.time b', `×${pace()}`);
+  $('.time').classList.toggle('on', pace() > 1);
   put('.clock', clock(w.t));
+  put('[data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
   const slip = w.plan.goals.map((g, i) => {
     const on = !w.done[i] && w.done.slice(0, i).every(Boolean),
       n =
@@ -872,7 +911,7 @@ function refresh() {
   );
   const wait = Math.ceil(8 - (w.t - w.pingAt));
   $('.ping').classList.toggle('off', wait > 0);
-  put('.ping i', wait > 0 ? `Ready in ${wait} s` : 'Shows all, gives you away');
+  put('.ping i', wait > 0 ? `Ready in ${wait} s` : '<u>Shows all, </u>gives you away');
   $('.decoy').classList.toggle('off', !w.decoysLeft);
   put('.decoy i', w.decoysLeft ? `${w.decoysLeft} left` : 'None left');
   const f = $('.fire'),
@@ -933,6 +972,32 @@ function between(k: number, draw: () => void) {
   });
 }
 let slowT = 0;
+const pace = () => (w.result ? 1 : rate ? RATES[rate] : quick || 1);
+/** Nothing to decide and nothing dangerous near, judged only by what the player can see. */
+function idle(): number {
+  const y = w.you,
+    now2 = `${w.gear} ${Math.round(y.wantH * 12)} ${Math.round(y.wantD / 4)}`;
+  if (now2 !== order) {
+    order = now2;
+    busyT = Math.max(busyT, now + 2.5);
+  }
+  if (!save.quick || quickOff || rate || w.result || now < busyT || wantScope || mode === 'scope' || w.holding) return 0;
+  // The first mission goes gently
+  if (coach.on ? coach.i !== 3 : coach.text) return 0;
+  if (w.torps.length || w.plan.mines || (w.sea.ice(y.x, y.z) >= 1 && y.depth < 65) || w.sea.floor(y.x, y.z) - y.depth < 14)
+    return 0;
+  let rush = 8;
+  for (const c of w.contacts.values()) {
+    const d = Math.hypot(c.belief.mx - y.x, c.belief.mz - y.z);
+    if ((c.kind === 'escort' || c.kind === 'hunter') && w.t - c.last < 90) {
+      if (d < 350) return 0;
+      rush = Math.min(rush, d < 800 ? 2 : d < 1600 ? 4 : 8);
+    }
+    if (c.kind === 'raft' && d < 500) return 0;
+    if (c.kind !== 'raft' && w.ready() && w.aim(c).odds >= 0.6) return 0;
+  }
+  return coach.on ? 4 : rush;
+}
 function advance(real: number, draw = true) {
   now += real;
   const live = screen === 'game' && !paused,
@@ -944,7 +1009,15 @@ function advance(real: number, draw = true) {
       w.rudder = turn;
       if (wantScope && w.canScope) setView('scope');
     }
-    dt = real * (live && !w.result ? RATES[rate] : 1);
+    if (live) {
+      const was = quick;
+      quick = idle();
+      if (quick && !was && !hinted) {
+        hinted = true;
+        note('Quiet water. Time runs faster until something needs you.', 'bone');
+      }
+    }
+    dt = real * (live ? pace() : 1);
     acc += dt;
     let n = 0;
     while (acc >= DT && n++ < 40) {
@@ -953,7 +1026,7 @@ function advance(real: number, draw = true) {
       acc -= DT;
       if (live) {
         while (seen < w.events.length) hear(w.events[seen++]);
-        if (!rate && acc > 0.4) acc = 0.4;
+        if (pace() === 1 && acc > 0.4) acc = 0.4;
       }
     }
     if (acc > DT) acc = 0;
@@ -1070,10 +1143,13 @@ window.hunt = {
     begin(missionById(id), seed);
   },
   skip: (s: number) => {
-    for (let i = 0; i < s * 10 && screen === 'game'; i++) advance(0.1 / RATES[rate], false);
+    for (let i = 0; i < s * 10 && screen === 'game'; i++) advance(0.1 / pace(), false);
     refresh();
   },
   setView,
+  get real() {
+    return now;
+  },
   pause,
   /** Lets a scripted captain play for a while, for testing the pictures and pages. */
   auto: async (style: 'careful' | 'sloppy' | 'reckless', secs: number, seed = 1) => {

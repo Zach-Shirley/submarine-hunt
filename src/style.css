@@ -402,6 +402,19 @@ svg {
   padding: 10px 0 26px;
   margin-bottom: -26px;
 }
+.modal .more::before {
+  content: 'More below';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  padding: 26px 0 4px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--bone, #e9e1cc);
+  background: linear-gradient(transparent, var(--panel) 65%);
+  pointer-events: none;
+}
 .fire em small {
   display: block;
   font-size: 0.42em;
@@ -926,6 +939,9 @@ kbd {
   font-size: 1.16em;
   line-height: 1.15;
 }
+.act u {
+  text-decoration: none;
+}
 .act i {
   font-style: normal;
   font-weight: 500;
@@ -1179,8 +1195,34 @@ kbd {
     width: 24px;
     height: 24px;
   }
-  .ping i {
+  .ping u {
     display: none;
+  }
+  /* Pause and Settings fit without scrolling */
+  .modal {
+    padding: 8px;
+  }
+  .modal > div {
+    width: min(700px, 100%);
+    padding: 14px 22px;
+    gap: 6px 18px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .modal > div > * {
+    grid-column: 1 / -1;
+  }
+  .modal .check {
+    grid-column: auto;
+  }
+  .modal .col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .modal .row {
+    bottom: -14px;
+    padding: 8px 0 14px;
+    margin-bottom: -14px;
   }
   .act em {
     font-size: 1.4em;

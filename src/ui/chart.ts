@@ -627,19 +627,16 @@ export class Chart {
       }
     if (show.red)
       for (const q of f.red) {
+        // Keep the words clear of your own boat
+        let line = this.sy(q.o.z) - Math.min(70, q.o.b / this.k) - 12;
+        if (Math.abs(this.sx(q.o.x) - X) < 130 && Math.abs(line - Y) < 30) line = Y - 30;
         this.oval(q.o, 1.7);
         c.fillStyle = 'rgba(255,70,50,.17)';
         c.fill();
         c.strokeStyle = RED;
         c.lineWidth = 2;
         c.stroke();
-        this.text(
-          'They think you are somewhere here',
-          this.sx(q.o.x),
-          this.sy(q.o.z) - Math.min(70, q.o.b / this.k) - 12,
-          '#ff9a88',
-          14,
-        );
+        this.text('They think you are somewhere here', this.sx(q.o.x), line, '#ff9a88', 14);
       }
     for (const b of f.boats) {
       const n = g.boats.find((o) => o.id === b.id) ?? b;

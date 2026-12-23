@@ -18,17 +18,17 @@ Listening is safe but only tells you a direction. As you move, the directions cr
 
 Speed makes noise. The amber ring on the chart is how far away you can be heard. Cold water, the seabed, hills and wrecks all help to hide you.
 
-|                          | Mouse or touch         | Keyboard |
-| ------------------------ | ---------------------- | -------- |
-| Steer                    | Tap the chart          | A D      |
-| Speed                    | Stop, Slow, Half, Full | W S      |
-| Depth                    | Tap the depth column   | R F      |
-| Ping                     | Ping                   | Space    |
-| Fire                     | Fire                   | Enter    |
-| Decoy                    | Decoy                  | Q        |
-| Next target              | Tap a ship             | Tab      |
-| Room, outside, periscope | Tabs under the picture | 1 2 3    |
-| Faster time, pause, mute | Buttons at the top     | T, P, M  |
+|                                                                       | Mouse or touch         | Keyboard |
+| --------------------------------------------------------------------- | ---------------------- | -------- |
+| Steer                                                                 | Tap the chart          | A D      |
+| Speed                                                                 | Stop, Slow, Half, Full | W S      |
+| Depth                                                                 | Tap the depth column   | R F      |
+| Ping                                                                  | Ping                   | Space    |
+| Fire                                                                  | Fire                   | Enter    |
+| Decoy                                                                 | Decoy                  | Q        |
+| Next target                                                           | Tap a ship             | Tab      |
+| Room, outside, periscope                                              | Tabs under the picture | 1 2 3    |
+| Faster time (it also speeds up by itself in quiet water), pause, mute | Buttons at the top     | T, P, M  |
 
 The first mission teaches listening, turning and one shot. Every sound is also drawn, so the game can be played muted.
 
@@ -75,7 +75,7 @@ npm run dev
 - The rules: the same orders always give the same mission, enemies search where they last knew you were, every mission can be won on every level, damaged saves still load, constant pinging loses, and doing nothing never wins.
 - In Chrome: a script clicks through the first mission by following the guide, from the first tap to the replay map, every mission drawn, and touch at phone, sideways phone and tablet sizes.
 - Speed on built-in laptop graphics: about 60 frames a second or better in all three views at 1440 x 900. At 1920 x 1080 it gave 20 to 33, measured while other programs were using most of the same graphics chip, so the true figure is not known yet. The game lowers its sharpness by itself when it runs slowly.
-- An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. All were fixed.
+- An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. A second one won missions 1 and 2 on Easy from the guide alone. It found that closing Settings resumed the game instead of returning to the pause menu, menus that were cut off on a sideways phone, a periscope button that raised the boat without warning, and too much waiting. The faults were fixed and the waiting cut, though sneaking past warships is still slow.
 
 Not tested: real phones, Safari and Firefox. No person outside the project has played it yet, so the difficulty comes from scripted captains.
 

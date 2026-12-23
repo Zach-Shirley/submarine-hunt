@@ -42,7 +42,7 @@ export class Coach {
       done: (w, c) => Math.abs(wrap(w.you.h - c.h0)) > 0.35,
     },
     {
-      text: 'Good. As you move, the directions cross and the cloud shrinks onto the ship. Speed up time if you like, and wait for a chance of 60% or better.',
+      text: 'Good. As you move, the directions cross and the cloud shrinks onto the ship. Time speeds up while you wait, or tap ×1 at the top. Wait for a chance of 60% or better.',
       show: 'time',
       done: (w) => {
         const q = [...w.contacts.values()][0];

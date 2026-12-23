@@ -123,6 +123,30 @@ for (const [w, h] of [
   await p.tap('[data-do=go]');
   await hunt(p, 'h.skip(30)');
   await fits(p, `game at ${w}`);
+  // Settings and help go back to the pause menu, and every choice in it can be seen
+  await p.tap('.top [data-do=pause]');
+  for (const sub of ['options2', 'help2']) {
+    await p.tap(`.modal [data-do=${sub}]`);
+    await p.waitForTimeout(150);
+    await p.screenshot({ path: `shots/${sub}-${w}.png` });
+    await p.tap('.modal [data-do=shut]');
+    assert.equal(await p.locator('.modal [data-do=leave]').count(), 1, `closing ${sub} returns to the pause menu`);
+  }
+  const leave = (await p.locator('.modal [data-do=leave]').boundingBox())!,
+    resume = (await p.locator('.modal [data-do=shut]').boundingBox())!;
+  assert.ok(leave.y + leave.height <= resume.y + 1 && resume.y + resume.height <= h, `Leave mission is in view at ${w}`);
+  await p.screenshot({ path: `shots/pause-${w}.png` });
+  await p.tap('.modal [data-do=shut]');
+  assert.equal(await p.locator('.modal').count(), 0);
+  assert.match(await p.innerText('.ping'), /gives you away/i);
+  // Coming up to use the periscope takes a second tap
+  const deep = await hunt(p, 'h.world.you.wantD');
+  await p.tap('[data-view=scope]');
+  assert.equal(await hunt(p, 'h.world.you.wantD'), deep, 'one tap does not raise the boat');
+  await p.waitForTimeout(250);
+  await p.screenshot({ path: `shots/ask-${w}.png` });
+  await p.tap('[data-view=scope]');
+  assert.ok((await hunt(p, 'h.world.you.wantD')) < 20, 'a second tap does');
   await p.tap('[data-gear="2"]');
   assert.equal(await hunt(p, 'h.world.gear'), 2);
   const d = (await p.locator('.depth').boundingBox())!;
@@ -133,6 +157,7 @@ for (const [w, h] of [
   await p.tap('[data-view=outside]');
   await p.waitForTimeout(300);
   await p.screenshot({ path: `shots/touch-${w}.png` });
+  await hunt(p, "h.begin('convoy', 'easy', 2)");
   await hunt(p, `h.auto('reckless', 2700, 2)`);
   await hunt(p, 'h.skip(20)');
   assert.equal(await hunt(p, 'h.screen'), 'after');
