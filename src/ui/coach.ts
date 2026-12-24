@@ -29,7 +29,7 @@ export class Coach {
       done: (w) => w.contacts.size > 0,
     },
     {
-      text: 'There. The teal cloud is everywhere that sound could be. From one direction you cannot tell how far away it is, so we must move. Set the speed to Slow.',
+      text: 'There. The ship is somewhere in the teal cloud, but we cannot tell how far. To find out, we must move. Set the speed to Slow.',
       show: 'gear',
       done: (w, c) => {
         c.h0 = w.you.h;
@@ -42,11 +42,11 @@ export class Coach {
       done: (w, c) => Math.abs(wrap(w.you.h - c.h0)) > 0.35,
     },
     {
-      text: 'Good. As you move, the directions cross and the cloud shrinks onto the ship. Time speeds up while you wait, or tap ×1 at the top. Wait for a chance of 60% or better.',
+      text: 'Good. As we move, the cloud shrinks onto the ship. Wait until the chance on the Fire button is 75% or better. Tap ×1 to go faster.',
       show: 'time',
       done: (w) => {
         const q = [...w.contacts.values()][0];
-        return !!q && w.aim(q).odds >= 0.6;
+        return !!q && w.aim(q).odds >= 0.75;
       },
     },
     {
@@ -93,6 +93,14 @@ export class Coach {
       if (this.i === 3 && now - this.since > 25 && w.t > 110 && q && w.aim(q).odds < 0.15 && Math.sin(w.you.h) > 0.1)
         this.text = 'The directions are not crossing, because you are moving along with the ship. Turn left, to the west.';
       this.show = this.steps[this.i].show ?? '';
+      // Another torpedo is on its way
+      if (this.i === 6 && w.torps.length) {
+        this.text = this.steps[5].text;
+        this.show = '';
+      } else if (this.i === 6) {
+        const e = w.events.filter((q) => q.kind === 'miss').pop();
+        if (e) this.text = this.text.replace('It missed.', e.text);
+      }
     } else {
       this.text = now < this.tipT ? this.tip : '';
       this.show = this.text ? this.tipShow : '';

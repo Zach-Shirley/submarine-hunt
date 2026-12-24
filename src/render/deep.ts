@@ -795,7 +795,7 @@ class Bubbles {
         depthWrite: false,
         uniforms: this.u,
         vertexShader:
-          'attribute vec3 aV, aT; uniform float uTime; varying float vA; void main() { float t = uTime - aT.x, k = t / aT.y; vec3 p = position; float d = (1.0 - exp(-t * 1.5)) / 1.5; p += aV * d; p.y += t * (0.8 + aT.z * 1.6); p.x += sin(t * 3.0 + aT.x * 9.0) * 0.12; vA = k > 1.0 || k < 0.0 || p.y > 0.0 ? 0.0 : (1.0 - k) * min(1.0, t * 6.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float z = -v.z; vA *= exp(-pow(z * 0.0088, 1.5)); gl_PointSize = vA > 0.0 ? clamp(aT.z * (1.0 + k * 1.4) * 900.0 / z, 1.0, 46.0) : 0.0; }',
+          'attribute vec3 aV, aT; uniform float uTime; varying float vA; void main() { float t = uTime - aT.x, k = t / aT.y; vec3 p = position; float d = (1.0 - exp(-t * 1.5)) / 1.5; p += aV * d; p.y += t * (0.8 + aT.z * 1.6); p.x += sin(t * 3.0 + aT.x * 9.0) * 0.12; vA = k > 1.0 || k < 0.0 || p.y > 0.0 ? 0.0 : (1.0 - k) * min(1.0, t * 6.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float z = -v.z; vA *= exp(-pow(z * 0.0088, 1.5)); gl_PointSize = vA > 0.0 ? clamp(aT.z * (1.0 + k * 1.4) * 900.0 / z, 1.0, 20.0) : 0.0; }',
         fragmentShader:
           'varying float vA; uniform vec3 uC; void main() { vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0; if (r > 1.0 || vA <= 0.0) discard; float rim = smoothstep(0.55, 0.95, r) * smoothstep(1.0, 0.92, r), spec = smoothstep(0.32, 0.0, length(p - vec2(-0.16, -0.18)) * 2.0); vec3 c = uC * 3.0 + vec3(0.05, 0.085, 0.09); gl_FragColor = vec4(c * (0.5 + rim * 1.6 + spec * 2.6), vA * (0.16 + rim * 0.6 + spec * 0.7)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       }),

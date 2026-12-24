@@ -179,11 +179,11 @@ export class Surface {
     this.swell = p.ice ? 0.22 : 0.75 + (p.rain ?? 0) * 1.5 + (p.ambient - 18) * 0.05;
     this.u.uSwell.value = this.swell;
     this.moonlight.position.copy(this.u.uMoon.value).multiplyScalar(100);
-    this.moonlight.intensity = 0.3 * moon;
-    this.fill.intensity = 0.5 + 0.35 * moon;
-    this.sky.intensity = 0.55 + 0.5 * moon;
+    this.moonlight.intensity = 1.5 * moon;
+    this.fill.intensity = 0.9 + 0.7 * moon;
+    this.sky.intensity = 1.1 + 1.3 * moon;
     (this.scene.fog as THREE.FogExp2).density = 0.00017 + 0.0009 * (p.fog ?? 0);
-    const hz = new THREE.Color(0.125, 0.17, 0.215).multiplyScalar(0.75 + moon * 0.5);
+    const hz = new THREE.Color(0.125, 0.17, 0.215).multiplyScalar(1.05 + moon * 0.85);
     this.u.uHaze.value.copy(hz);
     (this.scene.fog as THREE.FogExp2).color.setRGB(hz.r ** 2.2, hz.g ** 2.2, hz.b ** 2.2);
     this.yaw = w.you.h;

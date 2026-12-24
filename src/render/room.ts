@@ -83,6 +83,9 @@ export class Room {
   private glow = new THREE.PointLight('#38d6c4', 1.6, 2.6, 1.7);
   private helm: THREE.Object3D[] = [];
   private crew: { g: THREE.Object3D; k: number; y: number }[] = [];
+  /** 0 to 1: how hunted the crew feels. */ dread = 0;
+  private dust!: THREE.Points;
+  private fall: number[] = [];
   private roll = 0;
   private pitch = 0;
   private lastH = 0;
@@ -835,6 +838,7 @@ export class Room {
     p.add(o);
     p.position.set(...at);
     // People are modelled facing +z; `ry` turns them from facing the bow
+    p.rotation.order = 'YXZ';
     p.rotation.y = Math.PI + ry;
     this.scene.add(p);
     this.crew.push({ g: p, k: Math.random() * 6, y: at[1] });
@@ -864,14 +868,21 @@ export class Room {
     this.swing = clamp(this.swing + this.swingV * real, -0.7, 0.7);
     this.hang.rotation.set(Math.sin(t * 0.7) * 0.012 + this.pitch, 0, this.swing);
     this.dark = Math.max(0, this.dark - real * 1.3);
+    this.sift(real);
     const low = y.hull < 45 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.86 ? 0.45 : 1,
       flick = (this.dark > 0 ? (Math.sin(t * 47) > 0 ? 0.25 : 0.8) : 1) * low;
     for (const r of this.reds) {
-      r.l.intensity = r.k * flick;
+      r.l.intensity = r.k * flick * (1 - this.dread * 0.42);
       r.m.emissiveIntensity = 3.4 * flick;
     }
-    this.lamp.intensity = 13 * flick;
-    for (const c of this.crew) c.g.position.y = c.y + Math.sin(t * 1.25 + c.k) * 0.0035;
+    this.lamp.intensity = 13 * flick * (1 - this.dread * 0.25);
+    // Hunted, they hold their breath and look up. A near miss throws them about
+    const hit = calm ? 0 : this.shake * this.shake * 0.1;
+    for (const c of this.crew) {
+      c.g.position.y = c.y + Math.sin(t * 1.25 + c.k) * 0.0035 * (1 - this.dread * 0.8);
+      c.g.rotation.x = -0.09 * this.dread + Math.sin(t * 19 + c.k) * hit;
+      c.g.rotation.z = Math.sin(t * 15 + c.k * 2) * hit;
+    }
     const up = w.scope ? 0 : -0.98;
     this.scope.position.y += (up - this.scope.position.y) * Math.min(1, real * 3);
     this.tubes.forEach((m, i) => {
@@ -901,7 +912,40 @@ export class Room {
     c.fov = aspect > 1.9 ? 46 : aspect > 1.2 ? 54 : 62;
     c.updateProjectionMatrix();
   }
+  /** Dust shaken from the pipes, drifting down through the lamplight. */
+  private sift(real: number) {
+    const n = 260;
+    if (!this.dust) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(-9), 3));
+      this.dust = new THREE.Points(
+        g,
+        new THREE.PointsMaterial({ color: '#d8a987', size: 0.013, transparent: true, opacity: 0.6, depthWrite: false }),
+      );
+      this.dust.frustumCulled = false;
+      this.fall = new Array(n).fill(0);
+      this.scene.add(this.dust);
+    }
+    const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
+    let live = false;
+    for (let i = 0; i < n; i++) {
+      if (!this.fall[i]) continue;
+      live = true;
+      const y = p.getY(i) - this.fall[i] * real;
+      p.setXYZ(i, p.getX(i) + Math.sin(this.t * 1.7 + i) * 0.05 * real, y, p.getZ(i));
+      if (y < 0) this.fall[i] = 0;
+    }
+    this.dust.visible = live;
+    p.needsUpdate = live;
+  }
   jolt(k: number) {
+    if (k > 0.4 && this.dust) {
+      const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < this.fall.length * k; i++) {
+        this.fall[i] = 0.25 + Math.random() * 0.75;
+        p.setXYZ(i, (Math.random() - 0.5) * 2.4, 1.9 + Math.random() * 0.9, 0.9 - Math.random() * 3.6);
+      }
+    }
     this.shake = Math.max(this.shake, k);
     if (k > 0.45) this.dark = Math.max(this.dark, k * 1.2);
   }

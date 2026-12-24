@@ -11,7 +11,7 @@ import { MISSIONS, missionById, patrol } from './sim/missions.ts';
 import { Sea } from './sim/sea.ts';
 import { LEVELS, type Event, type LevelId, type Mission } from './sim/types.ts';
 import { DT, NAMES, SCOPE, World, far } from './sim/world.ts';
-import { moments, verdict } from './ui/after.ts';
+import { moments, verdict, type Moment } from './ui/after.ts';
 import { Audio } from './ui/audio.ts';
 import { AMBER, BONE, Chart, RED, TEAL } from './ui/chart.ts';
 import { Coach } from './ui/coach.ts';
@@ -63,20 +63,19 @@ const keys = new Set<string>();
 ui.innerHTML = `
 <div class="hud" hidden>
   <div class="over">
-    <div class="goals"></div>
     <div class="top">
       <button class="pill time" data-do="time" aria-label="Time speed"><b>×1</b><span class="clock">0:00</span></button>
       <button class="round" data-do="pause" aria-label="Pause">${ICONS.pause}</button>
     </div>
-    <div class="coach" hidden role="status"></div>
     <div class="lens" hidden><svg viewBox="-100 -100 200 200"><defs><radialGradient id="lg"><stop offset=".86" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".85"/></radialGradient></defs>
       <path fill-rule="evenodd" fill="#050303" d="M-900-900H900V900H-900zM0-92A92 92 0 1 0 0 92 92 92 0 1 0 0-92z"/><circle r="92" fill="url(#lg)"/>
-      <g stroke="#e9e1cc" stroke-opacity=".62" stroke-width=".5"><path d="M-84 0H-9M9 0H84M0-84V-9M0 9V84"/><path class="ticks" d=""/></g><circle class="ring" r="21" fill="none" stroke="#5fd8c8" stroke-width="1" stroke-dasharray="0 100" pathLength="100" transform="rotate(-90)"/></svg><p class="look"></p></div>
-    <div class="log" aria-live="polite"></div>
+      <g stroke="#e9e1cc" stroke-opacity=".5" stroke-width=".4"><path d="M-84 0H-9M9 0H84M0-84V-9M0 9V84"/><path class="ticks" d=""/></g><circle class="ring" r="21" fill="none" stroke="#5fd8c8" stroke-width="1" stroke-dasharray="0 100" pathLength="100" transform="rotate(-90)"/></svg><p class="look"></p></div>
     <div class="tabs">
       <button data-view="room">${ICONS.room}<span>Room</span></button><button data-view="outside">${ICONS.outside}<span>Outside</span></button><button data-view="scope">${ICONS.scope}<span>Periscope</span></button>
     </div>
+    <div class="dread"></div>
   </div>
+  <div class="say"><div class="goals"></div><div class="coach" hidden role="status"></div><div class="log" aria-live="polite"></div></div>
   <div class="desk">
     <div class="strip"><canvas></canvas><span>Sounds by direction</span></div>
     <div class="map"><canvas class="depth" aria-label="Depth"></canvas><div class="sheetmap"><canvas class="chart" aria-label="Chart"></canvas><button class="round small" data-do="centre" aria-label="Centre the chart" hidden>${ICONS.centre}</button><div class="read"></div></div></div>
@@ -160,7 +159,7 @@ function missions() {
   const next = MISSIONS.find((m) => !save.won[m.id]?.[save.level])?.id;
   show(
     'missions',
-    `<header><button data-do="title">Back</button><h2>Missions</h2><div class="lv">${levelPick()}</div></header>
+    `<header><button data-do="title">Back</button><h2>Missions</h2><div class="lv">${levelPick()}</div><div class="legend"><span>Three marks to win:</span>${seals(0, true)}</div></header>
     <div class="cards">${MISSIONS.map((m, i) => `<button class="card${m.id === next ? ' next' : ''}" data-mission="${m.id}"><canvas width="360" height="200" data-map="${m.id}"></canvas><span class="n">${i + 1}</span><b>${m.name}</b><i>${m.idea}</i>${seals(save.won[m.id]?.[save.level] ?? 0)}</button>`).join('')}
     <button class="card" data-do="patrol"><canvas width="360" height="200" data-map="patrol-${save.patrols + 1}"></canvas><span class="n">+</span><b>Quick patrol</b><i>New water and new targets every time</i></button></div>`,
   );
@@ -249,6 +248,7 @@ function help() {
   <dl><dt style="color:${TEAL}">Teal is what you know</dt><dd>Each sound gives a direction, not a distance. A cloud shows every place it could be. Move across the sound and the cloud shrinks.</dd>
   <dt style="color:${AMBER}">The amber ring is your noise</dt><dd>A warship inside it could hear you. Slow down and it shrinks. Go below the cold line and it shrinks a lot.</dd>
   <dt style="color:${RED}">Red is what they know</dt><dd>You only see it afterwards, on the replay map. They never get to cheat: they know what they heard, saw or found with a ping, and nothing else.</dd></dl>
+  <p><b>Sounds by direction</b>, the strip above the chart, shows the same sounds from south round to south, newest at the top. Teal streaks are ships. Red dashes are pings, splashes and torpedoes.</p>
   <p>A <b>ping</b> is a loud pulse that echoes off everything. You see them all, and they all hear it. Every third ping they hear brings another warship.</p>
   <p><b>Torpedoes</b> run to where the target should be, then listen for it. The number on the button is your chance to hit.</p>
   <p><b>Hiding:</b> the cold line, the seabed, wrecks and ice all help. A warship cannot find what is straight below it.</p>
@@ -330,15 +330,17 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   stage.deep.pitch = 0.12;
   stage.deep.dist = 78;
   $('.log').innerHTML = '';
+  lines = [];
+  dread = 0;
+  eta.clear();
   show('game');
   chart.setWorld(w);
   strip.clear();
   setView('room');
-  if (!m.teach) note(m.tip, 'bone', 9);
   if (m.id === 'cold-water')
     coach.once(
       'dive',
-      'To dive, tap the depth column beside the chart, below the dashed line marked Cold. Then tap the chart to steer and choose a speed.',
+      'Dive below the dashed line marked Cold: tap that deep on the column beside the chart. Then choose a speed.',
       now + 6,
       'depth',
     );
@@ -356,7 +358,7 @@ function finish() {
     store(save);
   }
   void fresh;
-  const list = moments(w),
+  const list = (tale = moments(w)),
     i = MISSIONS.findIndex((m) => m.id === mission.id),
     next = won && i >= 0 && i < MISSIONS.length - 1,
     end = w.frames[w.frames.length - 1].t;
@@ -366,15 +368,21 @@ function finish() {
     <div class="result">${seals(bits, true)}<span>${w.fired ? `${w.hits} of ${w.fired} torpedoes hit` : 'No torpedoes fired'}<br>${clock(w.t)} at sea, hull ${Math.round(w.you.hull)}%</span></div>
     <h3>How it happened</h3><ol>${list.map((m, k) => `<li><button data-t="${m.t}" class="${m.tone}" data-k="${k}"><time>${clock(m.t)}</time><span>${esc(m.text)}${m.why ? `<i>${esc(m.why)}</i>` : ''}</span></button></li>`).join('')}</ol>
     <div class="row">${next ? `<button class="main" data-mission="${MISSIONS[i + 1].id}">Next: ${MISSIONS[i + 1].name}</button><button data-do="retry">Again</button>` : `<button class="main" data-do="retry">Try again</button>`}<button data-do="${i < 0 ? 'title' : 'missions'}">${i < 0 ? 'Title' : 'Missions'}</button></div></section>
-    <section class="replay"><div class="stagemap"><canvas></canvas><p class="key"><span style="color:${TEAL}">What you knew</span><span style="color:${RED}">What they knew</span><span style="color:${AMBER}">Your noise</span></p></div>
+    <section class="replay"><div class="stagemap"><canvas></canvas><p class="key"><span style="color:${TEAL}">What you knew</span><span style="color:${RED}">What they thought</span><span style="color:${AMBER}">Your noise</span></p></div><p class="tale" aria-live="polite"></p>
     <div class="scrub"><button class="round" data-do="play" aria-label="Play">${ICONS.play}</button><input type="range" min="0" max="${end}" step="0.5" value="0" aria-label="Time"><output>0:00</output></div></section>`,
   );
   after = new Chart($<HTMLCanvasElement>('.stagemap canvas'));
   after.setWorld(w);
   mapT = 0;
+  told = -2;
+  rest = 0;
   playing = true;
   resize();
 }
+/** The replay stops for a moment at each thing that mattered, and says what it was. */
+let tale: Moment[] = [],
+  told = -1,
+  rest = 0;
 
 // --- Orders from the player
 function setView(v: View) {
@@ -389,7 +397,7 @@ function setView(v: View) {
       if (w.you.depth > SCOPE + 12 && !wantScope && now - askT > 6) {
         askT = now;
         note(
-          `The periscope needs the boat near the surface, where it is easier to hear and see. Tap again to come up from ${Math.round(w.you.depth)} to ${SCOPE} metres.`,
+          `Near the surface you are easier to hear and see. Tap again to come up from ${Math.round(w.you.depth)} to ${SCOPE} metres.`,
           'amber',
           6,
         );
@@ -434,7 +442,7 @@ function tabs() {
     b.classList.toggle('wait', b.dataset.view === 'scope' && wantScope);
   }
   $('.lens').hidden = mode !== 'scope';
-  put('[data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
+  put('.tabs [data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
 }
 function gear(g: number) {
   if (g === w.gear) return;
@@ -445,9 +453,11 @@ function fire() {
   const c = w.contacts.get(chart.picked);
   if (!c)
     return note(w.contacts.size ? 'Choose a target on the chart first.' : 'Nothing to shoot at yet. Keep listening.', 'amber');
-  const n = w.torps.length;
+  const n = w.torps.length,
+    a = w.aim(c);
   if (!w.fire(c.id)) return note(w.left ? 'The tubes are still loading.' : 'No torpedoes left.', 'amber');
   const k = w.torps[n];
+  if (k) eta.set(k.id, w.t + a.time);
   if (k && mode !== 'scope') {
     before = mode;
     mode = 'outside';
@@ -508,7 +518,10 @@ const act: Record<string, () => void> = {
   centre: () => (chart.auto = true),
   play: () => {
     playing = !playing;
-    if (playing && mapT >= w.frames[w.frames.length - 1].t) mapT = 0;
+    if (playing && mapT >= w.frames[w.frames.length - 1].t) {
+      mapT = 0;
+      told = -2;
+    }
   },
 };
 ui.addEventListener('click', (e) => {
@@ -528,7 +541,10 @@ ui.addEventListener('click', (e) => {
     if (screen === 'after') attract();
     brief(missionById(d.mission));
   } else if (d.t) {
-    mapT = Math.max(0, +d.t - 6);
+    // Stop on this moment first, even when others follow at once
+    mapT = Math.max(0, +d.t);
+    told = +d.k! - 1;
+    rest = 0;
     playing = true;
   } else if (d.do) act[d.do]?.();
   if (screen === 'game') {
@@ -715,16 +731,69 @@ $('.over').addEventListener(
 );
 
 // --- What the crew says
-function note(text: string, tone = 'bone', secs = 7) {
-  const l = $('.log'),
-    d = document.createElement('p');
-  if (l.lastElementChild?.textContent === text) return;
-  d.className = tone;
-  d.textContent = text;
-  l.append(d);
-  while (l.children.length > (innerHeight < 480 || innerWidth < 700 ? 2 : 4)) l.firstElementChild!.remove();
-  setTimeout(() => d.classList.add('old'), secs * 1000);
-  setTimeout(() => d.remove(), secs * 1000 + 700);
+/** Phones have one line for words, under the picture. Bigger screens have room for a few. */
+const slim = matchMedia('(max-width: 760px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
+interface Line {
+  el: HTMLElement;
+  text: string;
+  tone: string;
+  at: number;
+  end: number;
+  key: string;
+  parts: Map<number, string>;
+}
+let lines: Line[] = [];
+/** Lines with the same key take each other's place, so the crew never says the same thing twice in a row. */
+function note(text: string, tone = 'bone', secs = 7, key = '', part?: [number, string], sum?: (p: string[]) => string) {
+  const l = $('.log');
+  let q = lines.find((o) => (key && o.key === key) || o.text === text);
+  if (q) lines = lines.filter((o) => o !== q);
+  else {
+    q = { el: document.createElement('p'), text, tone, at: now, end: 0, key, parts: new Map() };
+    l.append(q.el);
+  }
+  if (part) {
+    q.parts.set(...part);
+    const all = [...new Set(q.parts.values())];
+    if (q.parts.size > 1 && sum) text = sum(all);
+  }
+  q.text = text;
+  q.tone = tone;
+  q.at = now;
+  q.end = now + secs;
+  q.el.className = tone;
+  if (q.el.textContent !== text) q.el.textContent = text;
+  lines.push(q);
+  if (l.lastElementChild !== q.el) l.append(q.el);
+  while (lines.length > 3) lines.shift()!.el.remove();
+  words();
+}
+/** Takes away old lines. On a phone it also picks the one thing worth reading now. */
+function words() {
+  for (const q of lines) {
+    if (now > q.end) q.el.classList.add('old');
+    if (now > q.end + 0.7) q.el.remove();
+  }
+  lines = lines.filter((q) => now <= q.end + 0.7);
+  let top: Line | undefined;
+  if (slim.matches) {
+    const open = lines.filter((q) => now <= q.end),
+      warn = open.filter(
+        (q) => (q.tone === 'red' || q.tone === 'amber') && now - q.at < 5 && !(coach.text && q.key === 'foeping'),
+      );
+    // Being found matters more than one more ping
+    top =
+      open.filter((q) => q.key === 'hurt').pop() ??
+      warn.filter((q) => q.key !== 'foeping').pop() ??
+      warn[warn.length - 1] ??
+      open[open.length - 1];
+    // Danger speaks over the guide for a few seconds. Everything else waits for it
+    if (coach.text && !warn.length && top?.key !== 'hurt') top = undefined;
+  }
+  for (const q of lines) q.el.classList.toggle('hush', slim.matches && q !== top);
+  const c = $('.coach');
+  c.classList.toggle('hush', slim.matches && !!top);
+  hud.classList.toggle('talk', !!top || !!coach.text);
 }
 const URGENT = new Set(['foeping', 'foelaunch', 'splash', 'hurt', 'help', 'contact', 'mine', 'hit', 'sunk', 'miss', 'end']);
 function hear(e: Event) {
@@ -756,42 +825,65 @@ function hear(e: Event) {
     strip.flash(b, color, 6 + size * 24);
   };
   let tone = 'bone',
-    say = true;
+    say = true,
+    key = '';
   switch (e.kind) {
     case 'heard':
     case 'fixed':
+      if (e.kind === 'fixed' && !coach.on)
+        coach.once(
+          'fixed',
+          'They have found you. Change course now, and depth too. A decoy gives them something else to chase.',
+          now,
+        );
       say = easy;
       tone = 'red';
       break;
     case 'contact':
       tone = 'teal';
-      arc(TEAL, 'New sound', 0.3);
+      arc(TEAL, undefined, 0.3);
       audio.play('contact', 0.5, rel);
       if (!chart.picked && e.id && w.contacts.get(e.id)?.kind !== 'raft') chart.picked = e.id;
+      say = false;
+      if (e.id && /^New/.test(e.text))
+        note(e.text, tone, 6, 'new', [e.id, wind(e.b ?? 0)], (p) => `New sounds: ${p.join(', ')}.`);
+      else if (matters(e.id)) say = true;
       break;
-    case 'classed':
-      tone = 'teal';
+    case 'classed': {
+      const name = w.contacts.get(e.id ?? 0)?.label ?? '';
+      note(e.text, 'teal', 6, 'classed', [e.id ?? 0, `${wind(e.b ?? 0)}|${name}`], (p) => {
+        // Named together when they lie the same way
+        const by = new Map<string, string[]>();
+        for (const q of p) {
+          const [d, n] = q.split('|');
+          by.set(d, [...(by.get(d) ?? []), n]);
+        }
+        return `${[...by].map(([d, n]) => `${d[0].toUpperCase()}${d.slice(1)}: ${n.join(', ')}`).join('. ')}.`;
+      });
+      say = false;
       break;
+    }
     case 'lost':
+      tone = 'teal';
+      say = matters(e.id);
+      break;
     case 'foelost':
       tone = 'teal';
       break;
     case 'ping':
       tone = 'amber';
       audio.play('ping');
-      coach.once(
-        'ping',
-        'They heard that too. Turn now: if they find you twice on the same course, they can work out where you will be next.',
-        now,
-      );
+      coach.once('ping', 'They heard that too. Turn now, or they can work out where you will be next.', now);
       break;
     case 'foeping':
       tone = 'red';
+      key = 'foeping';
+      if (s > 0.5) scare(0.35 + s * 0.4);
       arc(RED, 'Ping');
       audio.play('foeping', s, rel);
       coach.once(
         'foeping',
-        'That was their ping. If the echo comes back from you, they know where you are. Point your nose or tail at them to give a weaker echo, or get below the cold line.',
+        'Their ping. An echo from you gives you away. Point your nose or tail at them for a weaker echo, or dive below the cold line.',
         now,
       );
       break;
@@ -801,32 +893,41 @@ function hear(e: Event) {
       break;
     case 'foelaunch':
       tone = 'red';
+      scare(1);
       arc(RED, 'Torpedo');
       audio.play('torpedo', 1, rel);
       coach.once('foelaunch', 'A torpedo is coming. Drop a decoy, turn sideways to it, and change depth.', now);
       break;
     case 'help':
       tone = 'red';
-      coach.once(
-        'help',
-        'Every third ping they hear brings another warship. One good ping is worth it. Ping all the time and they close in.',
-        now,
-      );
+      coach.once('help', 'Every third ping they hear brings another warship. One good ping is worth it, many are not.', now);
       break;
     case 'splash':
       tone = 'red';
+      key = 'splash';
+      scare(1);
       arc(RED, 'Splash', 0.3);
       audio.play('splash', s, rel);
-      coach.once('splash', 'Depth charges take time to sink. Turn, change depth and speed up while the noise covers you.', now);
+      coach.once('splash', 'Depth charges sink slowly. Turn, change depth and speed up while there is time.', now);
       break;
     case 'blast':
       arc('#ffb36a', undefined, s);
-      say = s > 0.2;
-      audio.play('blast', s, rel);
-      stage.room.jolt(clamp(s * 1.1, 0, 1));
+      // What you feel depends on how near it was: far ones rumble, near ones throw the room about
+      const near = clamp(1 - (Math.hypot(e.x! - w.you.x, e.z! - w.you.z, (e.depth ?? 8) - w.you.depth) - 40) / 260, 0, 1),
+        k = clamp(0.12 + 0.88 * near ** 1.4, 0, 1);
+      say = !w.torps.length || near > 0.3;
+      key = 'blast';
+      if (near > 0.45) {
+        tone = 'red';
+        scare(1);
+      }
+      audio.play('blast', k, rel);
+      if (near > 0.3) audio.play('creak', near * 0.7);
+      stage.room.jolt(k);
+      stage.deep.shake = Math.max(stage.deep.shake, k * 0.9);
       if (mode === 'outside') stage.deep.blast(e.x!, e.z!, e.depth ?? 8, 1);
       if (mode === 'scope') stage.surface.blast(e.x!, e.z!, 1, e.depth ?? 8);
-      if (s > 0.4 && !save.noflash) flash();
+      if ((near > 0.45 || mode !== 'room') && s > 0.4 && !save.noflash) flash();
       break;
     case 'sunk':
       tone = 'teal';
@@ -837,6 +938,7 @@ function hear(e: Event) {
       break;
     case 'hurt':
       tone = 'red';
+      key = 'hurt';
       stage.room.jolt(1);
       audio.play('creak', 0.9);
       break;
@@ -862,8 +964,16 @@ function hear(e: Event) {
       audio.play(w.result?.won ? 'good' : 'bad');
       break;
   }
-  if (say) note(e.text, tone, tone === 'red' ? 8 : 6);
+  if (say) note(e.text, tone, key === 'hurt' ? 12 : tone === 'red' ? 8 : 6, key);
 }
+/** Worth a word: warships, and the ship you have chosen. */
+const matters = (id?: number) => {
+  const c = w.contacts.get(id ?? 0);
+  return !!c && (c.id === chart.picked || c.kind === 'escort' || c.kind === 'hunter');
+};
+/** How much the crew can tell they are being hunted, from what they hear. It fades when things go quiet. */
+let dread = 0;
+const scare = (k: number) => (dread = Math.max(dread, k));
 function flash() {
   const o = $('.over');
   o.classList.remove('flash');
@@ -873,6 +983,12 @@ function flash() {
 
 // --- The controls show the truth
 let last = '';
+/** north-west becomes NW, where there is little room */
+const short = (s: string) =>
+  s
+    .split('-')
+    .map((q) => q[0].toUpperCase())
+    .join('');
 const put = (q: string, s: string) => {
   const e = $(q, hud);
   if (e.innerHTML !== s) e.innerHTML = s;
@@ -887,7 +1003,7 @@ function refresh() {
   put('.time b', `×${pace()}`);
   $('.time').classList.toggle('on', pace() > 1);
   put('.clock', clock(w.t));
-  put('[data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
+  put('.tabs [data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
   const slip = w.plan.goals.map((g, i) => {
     const on = !w.done[i] && w.done.slice(0, i).every(Boolean),
       n =
@@ -902,12 +1018,18 @@ function refresh() {
                 : '';
     return `<p class="${w.done[i] ? 'done' : on ? 'on' : ''}">${w.done[i] ? ICONS.done : ''}${g.text}${n}</p>`;
   });
+  // How long until your torpedo should arrive
+  for (const k of w.torps) {
+    const at = eta.get(k.id);
+    if (k.mine && at)
+      slip.push(`<p class="on">Torpedo <em>${at > w.t + 0.5 ? `${Math.ceil(at - w.t)} s to run` : 'any moment now'}</em></p>`);
+  }
   if (w.holding) slip.push(`<p class="on hold">Hold still <em>${Math.ceil(20 - w.holding)}</em></p>`);
   put('.goals', slip.join(''));
   const noisy = w.heardAt();
   put(
     '.read',
-    `<span><b>${Math.round(y.depth)}</b> m deep</span><span><b>${degrees(y.h)}°</b> ${wind(y.h)}</span><span class="amb">Noise reaches <b>${far(noisy)}</b></span><span class="${y.hull < 40 ? 'bad' : ''}">Hull <b>${Math.max(0, Math.round(y.hull))}%</b></span>`,
+    `<span><b>${Math.round(y.depth)}</b> m deep</span><span><b>${degrees(y.h)}°</b> ${slim.matches ? short(wind(y.h)) : wind(y.h)}</span><span class="amb">Noise reaches <b>${far(noisy)}</b></span><span class="${y.hull < 40 ? 'bad' : ''}">Hull <b>${Math.max(0, Math.round(y.hull))}%</b></span>`,
   );
   const wait = Math.ceil(8 - (w.t - w.pingAt));
   $('.ping').classList.toggle('off', wait > 0);
@@ -924,17 +1046,26 @@ function refresh() {
   else if (!c) s = `${w.left} left. No target yet`;
   else if (a) s = `${c.label}, ${far(a.far)}. ${w.left} left`;
   f.classList.toggle('off', !ready || !c);
-  f.classList.toggle('good', ready > 0 && odds >= 60);
+  f.classList.toggle('good', ready > 0 && odds >= (coach.on ? 75 : 60));
   put('.fire i', s);
   put('.fire em', c && w.left ? `${odds}%<small>chance</small>` : '');
   $('[data-do=centre]').hidden = chart.auto;
   // The guide
-  const t = coach.text,
-    k = $('.coach');
+  let t = coach.text;
+  const k = $('.coach'),
+    run = w.torps.find((q) => q.mine && eta.has(q.id));
+  if (coach.on && run && t.startsWith('Torpedo away')) {
+    const s = Math.ceil(eta.get(run.id)! - w.t);
+    t =
+      s > 0
+        ? `Torpedo away, ${s} seconds to run. Near the end it listens for the ship and steers itself.`
+        : 'It should be there by now. It keeps searching until its fuel runs out.';
+  }
   if (t !== last) {
     last = t;
     k.hidden = !t;
     k.textContent = t;
+    words();
     for (const e of hud.querySelectorAll('.lit')) e.classList.remove('lit');
     const m = { gear: '.gear', chart: '.sheetmap', time: '.time', fire: '.fire', depth: '.depth' }[coach.show];
     if (m) $(m, hud).classList.add('lit');
@@ -972,6 +1103,9 @@ function between(k: number, draw: () => void) {
   });
 }
 let slowT = 0;
+/** When each of your torpedoes should reach its target. */
+const eta = new Map<number, number>();
+chart.eta = eta;
 const pace = () => (w.result ? 1 : rate ? RATES[rate] : quick || 1);
 /** Nothing to decide and nothing dangerous near, judged only by what the player can see. */
 function idle(): number {
@@ -994,7 +1128,7 @@ function idle(): number {
       rush = Math.min(rush, d < 800 ? 2 : d < 1600 ? 4 : 8);
     }
     if (c.kind === 'raft' && d < 500) return 0;
-    if (c.kind !== 'raft' && w.ready() && w.aim(c).odds >= 0.6) return 0;
+    if (c.kind !== 'raft' && w.ready() && w.aim(c).odds >= (coach.on ? 0.75 : 0.6)) return 0;
   }
   return coach.on ? 4 : rush;
 }
@@ -1012,7 +1146,7 @@ function advance(real: number, draw = true) {
     if (live) {
       const was = quick;
       quick = idle();
-      if (quick && !was && !hinted) {
+      if (quick && !was && !hinted && !coach.text && !lines.length) {
         hinted = true;
         note('Quiet water. Time runs faster until something needs you.', 'bone');
       }
@@ -1054,6 +1188,13 @@ function advance(real: number, draw = true) {
           : 'Hold steady to measure it.'
         : `${degrees(stage.surface.yaw)}° ${wind(stage.surface.yaw)}. Drag to look around, tap to zoom.`;
     }
+    // Dread lasts while there is a reason for it
+    const by = (x: number, z: number) => Math.hypot(x - w.you.x, z - w.you.z);
+    if (w.charges.some((c) => by(c.x, c.z) < 700) || w.torps.some((k) => !k.mine && by(k.x, k.z) < 2200)) scare(0.9);
+    else if ([...w.contacts.values()].some((c) => c.kind === 'escort' && w.t - c.last < 6 && by(c.belief.mx, c.belief.mz) < 420))
+      scare(0.55);
+    dread = w.result ? 0 : Math.max(0, dread - real / 22);
+    stage.room.dread += (dread - stage.room.dread) * Math.min(1, real * 1.5);
     // After a torpedo is gone, stay a moment and then go back
     if (stage.deep.follow && !w.torps.some((k) => k.id === stage.deep.follow)) {
       followT += real;
@@ -1061,6 +1202,7 @@ function advance(real: number, draw = true) {
     }
     if ((slowT += real) > 0.12) {
       slowT = 0;
+      $('.dread').style.opacity = String(clamp(stage.room.dread * 0.9, 0, 0.9));
       refresh();
     }
     if (w.result) {
@@ -1076,8 +1218,23 @@ function advance(real: number, draw = true) {
   if (screen === 'after' && after) {
     const end = w.frames[w.frames.length - 1].t;
     if (playing) {
-      mapT = Math.min(end, mapT + real * Math.max(6, end / 45));
-      if (mapT >= end) playing = false;
+      if (rest > 0) rest -= real;
+      else mapT = Math.min(end, mapT + real * Math.max(6, end / 40));
+    }
+    let at = -1;
+    for (const [i, m] of tale.entries()) if (m.t <= mapT + 0.3) at = i;
+    if (playing && mapT >= end && rest <= 0 && told >= at) playing = false;
+    // One moment at a time, each with its pause
+    if (playing && told > -2) at = rest > 0 ? told : Math.min(at, told + 1);
+    if (at !== told) {
+      if (at >= 0 && at === told + 1 && playing)
+        rest = clamp(1 + (tale[at].text.length + (tale[at].why?.length ?? 0)) / 45, 1.4, 4);
+      told = at;
+      const m = tale[at];
+      $('.tale').className = `tale ${m?.tone ?? ''}`;
+      $('.tale').innerHTML = m
+        ? `<b>${esc(m.text)}</b>${m.why ? ` ${esc(m.why)}` : ''}`
+        : 'The red shapes show where they thought you were. You could not see them at the time.';
     }
     after.replay(w, mapT, { teal: true, red: true });
     const s = $<HTMLInputElement>('.scrub input');
@@ -1090,7 +1247,7 @@ function advance(real: number, draw = true) {
       b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     }
     let cur: Element | null = null;
-    for (const m of page.querySelectorAll<HTMLElement>('[data-t]')) if (+m.dataset.t! <= mapT + 0.6) cur = m;
+    for (const m of page.querySelectorAll<HTMLElement>('[data-t]')) if (+m.dataset.k! === at) cur = m;
     for (const m of page.querySelectorAll('.now')) if (m !== cur) m.classList.remove('now');
     cur?.classList.add('now');
     return;
@@ -1100,6 +1257,7 @@ function advance(real: number, draw = true) {
   between(clamp(acc / DT, 0, 1), () => {
     stage.draw(mode, w, step, real, save.calm);
     if (screen === 'game') {
+      chart.top = $('.read').offsetHeight;
       chart.draw(w, now, real);
       gauge.draw(w, real);
       strip.draw(w);
@@ -1117,7 +1275,7 @@ function loop(t: number) {
   if (ms < 200 && screen !== 'after') stage.pace(ms);
   drawn++;
   advance(real);
-  audio.update(screen === 'game' ? w : null, mode, real);
+  audio.update(screen === 'game' ? w : null, mode, real, dread);
 }
 
 // --- For the browser tests: move time forward without waiting
@@ -1142,6 +1300,11 @@ window.hunt = {
     save.level = level;
     begin(missionById(id), seed);
   },
+  get dread() {
+    return dread;
+  },
+  note,
+  coach: () => coach,
   skip: (s: number) => {
     for (let i = 0; i < s * 10 && screen === 'game'; i++) advance(0.1 / pace(), false);
     refresh();

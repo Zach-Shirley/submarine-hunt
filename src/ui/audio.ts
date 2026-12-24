@@ -34,6 +34,9 @@ export class Audio {
   private vol = 0.7;
   private muted = false;
   private whistle = 0;
+  private run!: { g: GainNode; f: BiquadFilterNode; pan: StereoPannerNode };
+  private spin = 0;
+  private tock = 0;
   /** Browsers only allow sound after a click. */
   start() {
     if (this.ctx) {
@@ -107,6 +110,13 @@ export class Audio {
     this.own.connect(this.out);
     [this.sea] = loop(this.noise, 'bandpass', 620, 0.4);
     this.sea.connect(this.out);
+    {
+      const [g, f] = loop(this.noise, 'bandpass', 1900, 3),
+        pan = x.createStereoPanner();
+      g.connect(pan).connect(this.out);
+      pan.connect(this.wet);
+      this.run = { g, f, pan };
+    }
     for (let i = 0; i < 3; i++) {
       const [g, f] = loop(this.noise, 'bandpass', 300, 0.8),
         [t] = loop(this.brown, 'lowpass', 95),
@@ -132,7 +142,7 @@ export class Audio {
     else void this.ctx.resume();
   }
   /** Sounds that go on: the water, your motor, and other ships' propellers. */
-  update(w: World | null, view: string, real: number) {
+  update(w: World | null, view: string, real: number, dread = 0) {
     const x = this.ctx;
     if (!x || x.state !== 'running') return;
     const t = x.currentTime,
@@ -141,6 +151,7 @@ export class Audio {
       set(this.bed.gain, w ? 0.1 : 0.2, 0.8);
       set(this.own.gain, 0, 0.8);
       set(this.sea.gain, 0, 0.5);
+      set(this.run.g.gain, 0, 0.3);
       for (const p of this.props) {
         set(p.g.gain, 0, 0.4);
         set(p.thump.gain, 0, 0.4);
@@ -149,7 +160,8 @@ export class Audio {
     }
     const y = w.you;
     this.phase += real * (0.8 + y.v * 0.32) * Math.PI * 2;
-    set(this.bed.gain, 0.17 + y.depth * 0.0006, 0.5);
+    // The water goes quiet when you are hunted, so what is above you stands out
+    set(this.bed.gain, (0.17 + y.depth * 0.0006) * (1 - dread * 0.55), 0.5);
     set(this.own.gain, y.v < 0.5 ? 0 : (0.05 + y.v * 0.022) * (0.75 + 0.25 * Math.sin(this.phase)), 0.05);
     set(this.ownF.frequency, 120 + y.v * 34);
     set(this.sea.gain, view === 'scope' ? 0.03 + 0.05 * (w.plan.sea.rain ?? 0) : (w.plan.sea.rain ?? 0) * 0.008, 0.3);
@@ -175,6 +187,23 @@ export class Audio {
       set(p.thump.gain, l * 0.5 * low * (0.2 + blade), 0.018);
       p.pan.pan.setTargetAtTime(Math.sin(c.b - y.h) * 0.85, t, 0.1);
     });
+    // The nearest torpedo: theirs grows as it comes, yours fades and then ticks as it closes on its target
+    const from = (k: { x: number; z: number }) => Math.hypot(k.x - y.x, k.z - y.z),
+      k = [...w.torps].sort((a, b) => +a.mine - +b.mine || from(a) - from(b))[0];
+    if (k) {
+      const d = from(k),
+        near = clamp(1 - d / (k.mine ? 1500 : 2600), 0, 1);
+      this.spin += real * 9 * Math.PI * 2;
+      set(this.run.g.gain, near ** 2 * (k.mine ? 0.05 : 0.2) * (0.7 + 0.3 * Math.sin(this.spin)), 0.03);
+      set(this.run.f.frequency, 1300 + near * 1500, 0.2);
+      set(this.run.pan.pan, Math.sin(Math.atan2(k.x - y.x, y.z - k.z) - y.h) * 0.85);
+      const q = k.mine && k.lock ? w.find(k.lock) : undefined;
+      if (q && t > this.tock) {
+        const gap = Math.hypot(q.x - k.x, q.z - k.z);
+        this.tock = t + clamp(gap / 420, 0.11, 0.9);
+        this.play('click', 0.4, Math.atan2(k.x - y.x, y.z - k.z) - y.h);
+      }
+    } else set(this.run.g.gain, 0, 0.2);
     // Survivors' whistles
     if ([...w.contacts.values()].some((c) => c.kind === 'raft' && w.t - c.last < 2) && t > this.whistle) {
       this.whistle = t + 2.6 + Math.random() * 2;

@@ -670,7 +670,14 @@ export class World {
     // What they hear
     for (const m of this.minds) {
       if (m.tick(this.t, dt))
-        this.say('foelost', m.who < 0 ? 'The warships have lost you.' : 'The other submarine has lost you.');
+        this.say(
+          'foelost',
+          m.who < 0
+            ? this.boats.some((b) => b.kind === 'escort' && this.alive(b))
+              ? 'The warships have lost you.'
+              : 'They have lost you.'
+            : 'The other submarine has lost you.',
+        );
       if (y.sunk) continue;
       for (const b of this.boats) {
         if (!this.listens(b, m)) continue;
@@ -739,7 +746,7 @@ export class World {
             const back = k.h + Math.PI,
               f = 700 + this.r() * 900;
             m.find(this.t, k.x + Math.sin(back) * f, k.z - Math.cos(back) * f, 420, 60, 70);
-            this.told(m, 'heard', b, 'heard your torpedo and looked back along its track', Math.hypot(b.x - y.x, b.z - y.z));
+            this.told(m, 'heard', b, 'heard your torpedo and guessed where it came from', Math.hypot(b.x - y.x, b.z - y.z));
             m.firm = -999;
           }
         }

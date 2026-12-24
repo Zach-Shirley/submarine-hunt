@@ -68,7 +68,7 @@ export class Stage {
     } else if (view === 'outside') {
       this.deep.update(dt, real, a, calm);
       r.toneMapping = THREE.ACESFilmicToneMapping;
-      r.toneMappingExposure = 1.35;
+      r.toneMappingExposure = 1.35 + 0.85 * Math.min(1, Math.max(0, (w.you.depth - 15) / 50));
       r.render(this.deep.scene, this.deep.camera);
     } else {
       this.surface.update(w, dt, real, a);

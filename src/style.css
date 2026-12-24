@@ -656,6 +656,38 @@ kbd {
   max-width: 54%;
   pointer-events: none;
 }
+.say {
+  grid-area: over;
+  position: relative;
+  pointer-events: none;
+  z-index: 2;
+}
+/* The edges close in when they are hunting you */
+.dread {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 38%, rgba(60, 0, 0, 0.5) 78%, rgba(120, 8, 0, 0.72));
+}
+.tale {
+  min-height: 3.9em;
+  padding: 10px 2px 0;
+  line-height: 1.3;
+  color: var(--dim);
+}
+.tale b {
+  color: var(--bone);
+}
+.tale.red b {
+  color: #ff9a88;
+}
+.tale.teal b {
+  color: #9aeadf;
+}
+.tale.amber b {
+  color: #f5bd6c;
+}
 .goals p {
   display: none;
   align-items: center;
@@ -825,7 +857,35 @@ kbd {
   width: 100%;
   height: 100%;
 }
+.legend {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--dim);
+}
+.legend .seals {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.legend .seal {
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+}
+.legend small {
+  font-size: 1em;
+}
 .strip span {
+  z-index: 1;
+  background: rgba(4, 16, 15, 0.82);
+  padding: 0 4px;
   position: absolute;
   left: 5px;
   top: 2px;
@@ -987,53 +1047,12 @@ kbd {
 /* --- Phones held upright */
 @media (max-width: 760px) and (orientation: portrait) {
   .hud {
-    grid-template: 32fr minmax(0, 46fr) auto / minmax(0, 1fr);
-    grid-template-areas: 'over' 'desk' 'panel';
+    grid-template: 29fr auto minmax(0, 46fr) auto / minmax(0, 1fr);
+    grid-template-areas: 'over' 'say' 'desk' 'panel';
   }
   .hud[data-view='scope'],
   .hud[data-view='outside'] {
-    grid-template-rows: 44fr minmax(0, 34fr) auto;
-  }
-  .goals {
-    left: 12px;
-    top: 54px;
-    font-size: 1em;
-    max-width: 88%;
-  }
-  .coach {
-    left: 8px;
-    right: 8px;
-    top: 58px;
-    padding: 9px 12px;
-    font-size: 1em;
-    line-height: 1.32;
-  }
-  .log {
-    left: 8px;
-    bottom: 58px;
-  }
-  .log p {
-    font-size: 0.98em;
-    padding: 3px 8px;
-  }
-  .coach:not([hidden]) ~ .log,
-  .over:has(.coach:not([hidden])) .goals {
-    display: none;
-  }
-  .tabs {
-    left: 6px;
-    right: 6px;
-    bottom: 6px;
-  }
-  .tabs button {
-    flex: 1;
-    justify-content: center;
-    padding: 0 6px;
-    min-height: 44px;
-  }
-  .top {
-    right: 6px;
-    top: 6px;
+    grid-template-rows: 42fr auto minmax(0, 33fr) auto;
   }
   .desk {
     border-left: 0;
@@ -1156,8 +1175,8 @@ kbd {
     padding: 0;
   }
   .key {
-    font-size: 0.92em;
-    gap: 12px;
+    font-size: 0.86em;
+    gap: 9px;
     left: 8px;
   }
   .modal > div {
@@ -1170,7 +1189,8 @@ kbd {
     --s: 15px;
   }
   .hud {
-    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 46fr) minmax(0, 54fr);
+    grid-template-areas: 'over desk' 'say desk' 'panel panel';
   }
   .strip {
     height: 32px;
@@ -1227,38 +1247,6 @@ kbd {
   .act em {
     font-size: 1.4em;
   }
-  .goals {
-    top: 52px;
-    left: 10px;
-  }
-  .top {
-    top: 5px;
-    right: 6px;
-  }
-  .coach {
-    top: 54px;
-    left: 8px;
-    right: 8px;
-    padding: 8px 12px;
-    font-size: 1em;
-    line-height: 1.3;
-  }
-  .coach:not([hidden]) ~ .log,
-  .over:has(.coach:not([hidden])) .goals {
-    display: none;
-  }
-  .log {
-    bottom: 56px;
-    left: 8px;
-  }
-  .tabs {
-    bottom: 5px;
-    left: 6px;
-  }
-  .tabs button {
-    padding: 0 10px;
-    min-height: 44px;
-  }
   .depth {
     width: 54px;
   }
@@ -1306,6 +1294,90 @@ kbd {
     padding-top: 40px;
   }
 }
+/* --- Any phone: words have a place of their own under the picture, one thing at a time */
+@media (max-width: 760px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  .say {
+    grid-area: say;
+    display: flex;
+    align-items: center;
+    height: 70px;
+    padding: 4px 12px;
+    background: #130c0b;
+    border-top: 2px solid #000;
+  }
+  body.big .say {
+    height: 84px;
+  }
+  .say > * {
+    position: static;
+    max-width: none;
+    width: 100%;
+  }
+  .say .hush,
+  .say .old,
+  .talk .goals {
+    display: none;
+  }
+  .coach {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: 1em;
+    line-height: 1.24;
+  }
+  .coach[hidden],
+  .log:not(:has(p:not(.hush, .old))) {
+    display: none;
+  }
+  .log p {
+    background: none;
+    padding: 0;
+    line-height: 1.24;
+  }
+  .goals {
+    font-size: 1em;
+    text-shadow: none;
+  }
+  .goals p.done:not(:last-child) {
+    display: none;
+  }
+  .tabs {
+    left: 6px;
+    top: 6px;
+    bottom: auto;
+    gap: 0;
+  }
+  .tabs button {
+    padding: 0 8px;
+    min-height: 44px;
+    border-radius: 0;
+    margin-left: -1px;
+    font-size: 0.95em;
+  }
+  .tabs button:first-child {
+    border-radius: 6px 0 0 6px;
+    margin-left: 0;
+  }
+  .tabs button:last-child {
+    border-radius: 0 6px 6px 0;
+  }
+  .tabs svg {
+    display: none;
+  }
+  .look {
+    bottom: 5%;
+    width: 90%;
+  }
+  .top {
+    right: 6px;
+    top: 6px;
+    gap: 5px;
+  }
+  .top .pill {
+    padding: 0 10px;
+    gap: 7px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .lit {
     animation: none;
@@ -1318,4 +1390,7 @@ kbd {
   body.big {
     --s: 22px;
   }
+}
+.hud[data-view='scope'] .dread {
+  display: none;
 }

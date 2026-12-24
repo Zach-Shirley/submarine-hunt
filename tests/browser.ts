@@ -17,6 +17,7 @@ const errors: string[] = [],
   hunt = (p: Page, js: string) => p.evaluate(`(async () => { const h = window.hunt; return ${js}; })()`) as Promise<any>;
 async function open(width: number, height: number, touch = false) {
   const p = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+  p.setDefaultTimeout(180_000); // a busy computer can be very slow to start a browser
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(url);
@@ -40,8 +41,10 @@ async function fits(p: Page, where: string) {
   });
   assert.deepEqual(bad, [], where);
 }
+// ONLY=touch runs just the phone and tablet part
+const all = process.env.ONLY !== 'touch';
 // The first mission, by hand, following the guide
-{
+if (all) {
   const p = await open(1440, 900);
   await p.click('[data-do=missions]');
   await p.click('[data-mission=first-shot]');
@@ -80,7 +83,7 @@ async function fits(p: Page, where: string) {
   console.log('ok  first mission by hand, guide to replay map');
 }
 // Every mission and view draws without errors, with a scripted captain at the controls
-{
+if (all) {
   const p = await open(1024, 600);
   for (const id of ['cold-water', 'convoy', 'minefield', 'rescue', 'under-ice', 'duel', 'iron-regent', 'patrol-3']) {
     await hunt(p, `h.begin('${id}', 'standard', 3)`);
@@ -93,12 +96,33 @@ async function fits(p: Page, where: string) {
     await fits(p, `${id} at 1024 x 600`);
     await p.screenshot({ path: `shots/mission-${id}.png` });
   }
+  // A near depth charge is felt, a far one is not, and several reports become one
+  await hunt(p, "h.begin('convoy', 'standard', 3)");
+  await hunt(p, 'h.skip(12)');
+  const said = await p.locator('.log p').allInnerTexts();
+  assert.ok(said.filter((s) => /^New sound/.test(s)).length <= 1, `reports are merged: ${said}`);
+  for (const [dx, k] of [
+    [900, 0.25],
+    [45, 1],
+  ]) {
+    await hunt(p, 'h.stage().room.shake = 0');
+    await hunt(p, `h.world.charges.push({ x: h.world.you.x + ${dx}, z: h.world.you.z, depth: h.world.you.depth, set: 1 })`);
+    // Read at once, because the shaking fades while the page runs
+    const s = await hunt(p, '(h.skip(0.3), h.stage().room.shake)');
+    assert.ok(k === 1 ? s > 0.6 : s < k, `a charge ${dx} m away shakes the boat by ${s}`);
+  }
+  assert.ok((await hunt(p, 'h.dread')) > 0.5, 'the crew knows it is hunted');
   // With a real mouse: the buttons that lie on top of the picture
   await hunt(p, "h.begin('convoy', 'easy', 3)");
   await p.click('.tabs [data-view=outside]');
   assert.equal(await hunt(p, 'h.view'), 'outside', 'a mouse click on a view tab works');
-  await p.click('.top .time');
-  assert.match(await p.innerText('.time'), /×4/, 'a mouse click changes the speed of time');
+  // A new sound can set time back to normal right after a click, so try more than once
+  let rate = '';
+  for (let i = 0; i < 4 && !/×4/.test(rate); i++) {
+    await p.click('.top .time');
+    rate = await p.innerText('.time');
+  }
+  assert.match(rate, /×4/, 'a mouse click changes the speed of time');
   await p.click('.top [data-do=pause]');
   await p.waitForSelector('.modal');
   await p.keyboard.press('Escape');
@@ -123,6 +147,54 @@ for (const [w, h] of [
   await p.tap('[data-do=go]');
   await hunt(p, 'h.skip(30)');
   await fits(p, `game at ${w}`);
+  if (w !== 768) {
+    // On a phone, words never lie on the picture, one thing is said at a time, and all of it can be read
+    const words = await p.evaluate(() => {
+      const h = (window as any).hunt,
+        say = document.querySelector<HTMLElement>('.say')!,
+        coach = document.querySelector<HTMLElement>('.coach')!,
+        over = document.querySelector('.over')!.getBoundingClientRect(),
+        r = say.getBoundingClientRect(),
+        bad: string[] = [];
+      if (r.top < over.bottom - 1) bad.push('the words cover the picture');
+      const src = h.coach().steps.map((s: { text: string }) => s.text) as string[];
+      src.push(
+        'Dive below the dashed line marked Cold: tap that deep on the column beside the chart. Then choose a speed.',
+        'Their ping. An echo from you gives you away. Point your nose or tail at them for a weaker echo, or dive below the cold line.',
+        'Every third ping they hear brings another warship. One good ping is worth it, many are not.',
+      );
+      const was = [coach.hidden, coach.textContent, coach.className] as const;
+      document.querySelector('.hud')!.classList.add('talk');
+      document.querySelectorAll('.log p').forEach((q) => q.classList.add('hush'));
+      coach.hidden = false;
+      coach.className = 'coach';
+      for (const t of src) {
+        coach.textContent = t;
+        if (coach.scrollHeight > say.clientHeight) bad.push(`does not fit: ${t}`);
+      }
+      [coach.hidden, coach.textContent, coach.className] = was;
+      h.note('One', 'bone');
+      h.note('Two', 'red');
+      h.note('Three', 'bone');
+      const seen = [...document.querySelectorAll<HTMLElement>('.say > *, .log p')].filter(
+        (e) => e.offsetHeight && !e.classList.contains('log'),
+      );
+      if (seen.length !== 1 || seen[0].textContent !== 'Two') bad.push(`shown at once: ${seen.map((e) => e.textContent)}`);
+      return bad;
+    });
+    assert.deepEqual(words, [], `words at ${w}`);
+  }
+  // Names on the chart never lie on each other, on the figures or on your boat
+  await p.waitForTimeout(200);
+  const clash = await p.evaluate(() => {
+    const u = (window as any).hunt.chart.used as number[][];
+    let n = 0;
+    u.forEach((a, i) =>
+      u.slice(Math.max(i + 1, 4)).forEach((b) => (n += +(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]))),
+    );
+    return n;
+  });
+  assert.equal(clash, 0, `chart names at ${w}`);
   // Settings and help go back to the pause menu, and every choice in it can be seen
   await p.tap('.top [data-do=pause]');
   for (const sub of ['options2', 'help2']) {
@@ -162,6 +234,21 @@ for (const [w, h] of [
   await hunt(p, 'h.skip(20)');
   assert.equal(await hunt(p, 'h.screen'), 'after');
   await p.waitForTimeout(400);
+  assert.ok((await p.innerText('.tale')).length > 10, 'the replay says what is happening');
+  // Tapping a moment shows that moment, even when the next one follows at once.
+  // Tap and read in one go, because the replay moves on by itself.
+  const wrong = await p.evaluate(async () => {
+    const bad: string[] = [];
+    for (const b of [...document.querySelectorAll<HTMLElement>('.story [data-t]')].slice(0, 12)) {
+      b.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const want = b.querySelector('span')!.firstChild!.textContent!.trim(),
+        got = document.querySelector('.tale b')!.textContent!.trim();
+      if (want !== got) bad.push(`${want} | ${got}`);
+    }
+    return bad;
+  });
+  assert.deepEqual(wrong, [], 'the caption matches the moment that was tapped');
   await fits(p, `replay at ${w}`);
   await p.screenshot({ path: `shots/after-${w}.png` });
   await p.close();

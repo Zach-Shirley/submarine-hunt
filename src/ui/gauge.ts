@@ -95,6 +95,14 @@ export class Gauge {
     c.lineTo(W, this.y(SCOPE));
     c.stroke();
     c.setLineDash([]);
+    // Depth charges sinking nearby
+    w.charges.forEach((k, i) => {
+      if (Math.hypot(k.x - y.x, k.z - y.z) > 500) return;
+      c.fillStyle = RED;
+      c.beginPath();
+      c.roundRect(W * (0.2 + ((i * 0.37) % 0.65)), this.y(k.depth) - 5, 6, 10, 2);
+      c.fill();
+    });
     // The order, then the boat itself
     const o = this.y(Math.min(y.wantD, this.bed - 8)),
       p = this.y(y.depth);

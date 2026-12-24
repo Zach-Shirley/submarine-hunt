@@ -27,10 +27,10 @@ Speed makes noise. The amber ring on the chart is how far away you can be heard.
 | Fire                                                                  | Fire                   | Enter    |
 | Decoy                                                                 | Decoy                  | Q        |
 | Next target                                                           | Tap a ship             | Tab      |
-| Room, outside, periscope                                              | Tabs under the picture | 1 2 3    |
+| Room, outside, periscope                                              | Tabs on the picture    | 1 2 3    |
 | Faster time (it also speeds up by itself in quiet water), pause, mute | Buttons at the top     | T, P, M  |
 
-The first mission teaches listening, turning and one shot. Every sound is also drawn, so the game can be played muted.
+The first mission teaches listening, turning and one shot. On a phone, words have their own line under the picture, one message at a time. When charges are sinking near you, the chart closes in and circles them. Every sound is also drawn, so the game can be played muted.
 
 ## Fair enemies
 
@@ -40,7 +40,7 @@ A ping costs more than your position. Two warships that both hear it compare dir
 
 The first public version let a captain who pinged all the time win most missions. The table below shows how that stands now.
 
-After each mission a replay map shows what you knew, what they knew and how far your noise carried, with a list of the moments that gave you away.
+After each mission a replay map shows what you knew, what they knew and how far your noise carried, with a list of the moments that gave you away. The replay stops for a moment at each of them and says what happened.
 
 ## How hard it is
 
@@ -73,9 +73,10 @@ npm run dev
 ## What was tested
 
 - The rules: the same orders always give the same mission, enemies search where they last knew you were, every mission can be won on every level, damaged saves still load, constant pinging loses, and doing nothing never wins.
-- In Chrome: a script clicks through the first mission by following the guide, from the first tap to the replay map, every mission drawn, and touch at phone, sideways phone and tablet sizes.
-- Speed on built-in laptop graphics: about 60 frames a second or better in all three views at 1440 x 900. At 1920 x 1080 it gave 20 to 33, measured while other programs were using most of the same graphics chip, so the true figure is not known yet. The game lowers its sharpness by itself when it runs slowly.
-- An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. A second one won missions 1 and 2 on Easy from the guide alone. It found that closing Settings resumed the game instead of returning to the pause menu, menus that were cut off on a sideways phone, a periscope button that raised the boat without warning, and too much waiting. The faults were fixed and the waiting cut, though sneaking past warships is still slow.
+- The chance shown for a hit in the first mission: over 40 scripted runs on Easy, shots shown as 62% hit 75% of the time and shots shown as 76% hit 90%. The guide now tells you to wait for 75%. Across all missions the figure is a little hopeful near the top: shots shown as 80 to 90% hit 76% of the time.
+- In Chrome: a script clicks through the first mission by following the guide, from the first tap to the replay map, every mission drawn, and touch at phone, sideways phone and tablet sizes. It also checks that words never cover the picture on a phone, that names on the chart do not overlap, and that a near depth charge shakes the boat and a far one does not.
+- Speed on built-in laptop graphics, measured on an earlier version: about 60 frames a second or better in all three views at 1440 x 900. At 1920 x 1080 it gave 20 to 33, measured while other programs were using most of the same graphics chip, so the true figure is not known yet. The game lowers its sharpness by itself when it runs slowly.
+- An AI tester who had never seen the game played two missions using only the screen. It found view buttons that ignored the mouse, a time button that kept switching itself off, and several unclear words. A second one won missions 1 and 2 on Easy from the guide alone. It found that closing Settings resumed the game instead of returning to the pause menu, menus that were cut off on a sideways phone, a periscope button that raised the boat without warning, and too much waiting. The faults were fixed and the waiting cut, though sneaking past warships is still slow. A third one played missions 1 to 3 on a phone-sized screen and a desktop. It won mission 1 from the guide alone, and found damage that went unexplained in mission 2, a long wait with no progress shown while a torpedo ran, and a key that covered your boat in the replay. Those were fixed; it did not play the fixed version.
 
 Not tested: real phones, Safari and Firefox. No person outside the project has played it yet, so the difficulty comes from scripted captains.
 

@@ -1,6 +1,6 @@
 // The chart: what your crew knows, drawn over the seabed. The same drawing is used for the replay map.
 import { TAU, bearing, clamp, lerp, noise, wrap } from '../sim/math.ts';
-import type { World } from '../sim/world.ts';
+import { NAMES, type World } from '../sim/world.ts';
 import type { Frame, Kind, Oval } from '../sim/types.ts';
 
 export const TEAL = '#5fd8c8',
@@ -25,6 +25,11 @@ export class Chart {
   auto = true;
   picked = 0;
   arcs: Arc[] = [];
+  /** Height of the line of figures over the top edge. */ top = 30;
+  private foot = 0;
+  private near = -99;
+  eta = new Map<number, number>();
+  /** Something has been heard, so the old report is out of date. */ private met = false;
   private bed: HTMLCanvasElement | null = null;
   private bedSize = 0;
   private big = 1;
@@ -53,6 +58,8 @@ export class Chart {
   }
   setWorld(w: World) {
     this.arcs = [];
+    this.met = false;
+    this.near = -99;
     this.auto = true;
     this.picked = 0;
     this.paintBed(w);
@@ -111,10 +118,24 @@ export class Chart {
   /** Keeps everything that matters in view. */
   private fit(w: World, e: number) {
     const y = w.you,
-      p: [number, number, number][] = [[y.x, y.z, 420]];
-    for (const c of w.contacts.values()) if (!c.lost) p.push([c.belief.mx, c.belief.mz, Math.min(700, c.belief.a + 90)]);
-    if (w.plan.report && w.contacts.size === 0) p.push([w.plan.report.x, w.plan.report.z, w.plan.report.r * 0.8]);
-    for (const [i, g] of w.plan.goals.entries()) if (g.kind === 'reach' && !w.done[i]) p.push([g.x, g.z, g.r]);
+      p: [number, number, number][] = [[y.x, y.z, 420]],
+      // Under attack, only what is close matters
+      war = [...w.contacts.values()].some(
+        (c) =>
+          c.kind === 'escort' &&
+          w.t - c.last < 8 &&
+          c.belief.spread < 260 &&
+          Math.hypot(c.belief.mx - y.x, c.belief.mz - y.z) < 550,
+      );
+    if (war || w.charges.some((c) => Math.hypot(c.x - y.x, c.z - y.z) < 500)) this.near = w.t;
+    // and it stays close for a while, so the chart does not jump in and out
+    const close = w.t - this.near < 8;
+    if (close) p[0][2] = 560;
+    for (const c of w.contacts.values())
+      if (!c.lost && (!close || Math.hypot(c.belief.mx - y.x, c.belief.mz - y.z) < 900))
+        p.push([c.belief.mx, c.belief.mz, Math.min(700, c.belief.a + 90)]);
+    if (w.plan.report && !this.met) p.push([w.plan.report.x, w.plan.report.z, w.plan.report.r * 0.8]);
+    for (const [i, g] of w.plan.goals.entries()) if (g.kind === 'reach' && !w.done[i] && !close) p.push([g.x, g.z, g.r]);
     let a = 1e9,
       b = -1e9,
       c = 1e9,
@@ -125,14 +146,14 @@ export class Chart {
       c = Math.min(c, z - r);
       d = Math.max(d, z + r);
     }
-    const k = clamp(Math.max((b - a) / (this.w - 40), (d - c) / (this.h - 84)), 2.6, 26);
+    const k = clamp(Math.max((b - a) / (this.w - 40), (d - c) / (this.h - 84)), 2.6, 42);
     this.x = lerp(this.x, (a + b) / 2, e);
     this.z = lerp(this.z, (c + d) / 2 - 15 * k, e);
     this.k = Math.exp(lerp(Math.log(this.k), Math.log(k), e));
   }
   zoom(f: number, px = this.w / 2, py = this.h / 2) {
     const a = this.world2(px, py);
-    this.k = clamp(this.k * f, 1.2, 30);
+    this.k = clamp(this.k * f, 1.2, 42);
     const b = this.world2(px, py);
     this.x += a.x - b.x;
     this.z += a.z - b.z;
@@ -210,7 +231,7 @@ export class Chart {
       }
       c.stroke();
       c.restore();
-      if (this.k < 9) this.text('Wreck', x, y + 17, 'rgba(190,205,205,.75)', 12);
+      if (this.k < 9) this.tag('Wreck', x, y, 17, 'rgba(190,205,205,.75)', 12, 9);
     }
   }
   private marks(w: World, all: boolean) {
@@ -245,7 +266,7 @@ export class Chart {
         c.arc(this.sx(g.x), this.sy(g.z), g.r / this.k, 0, TAU);
         c.stroke();
         c.setLineDash([]);
-        this.text('Get here', this.sx(g.x), this.sy(g.z), BONE, 15);
+        this.tag('Get here', this.sx(g.x), this.sy(g.z), g.r / this.k + 12, BONE, 15, 1);
       }
   }
   private sub(x: number, y: number, h: number, color: string, s = 1) {
@@ -297,12 +318,13 @@ export class Chart {
   draw(w: World, now: number, real: number) {
     const c = this.c,
       y = w.you;
+    this.met ||= w.contacts.size > 0;
     if (this.auto) this.fit(w, 1 - Math.exp(-real * 1.8));
     this.ground(w);
     const X = this.sx(y.x),
       Y = this.sy(y.z),
       R = w.plan.report;
-    if (R && w.contacts.size === 0) {
+    if (R && !this.met) {
       c.setLineDash([6, 8]);
       c.strokeStyle = 'rgba(233,225,204,.45)';
       c.lineWidth = 1.5;
@@ -310,7 +332,7 @@ export class Chart {
       c.arc(this.sx(R.x), this.sy(R.z), R.r / this.k, 0, TAU);
       c.stroke();
       c.setLineDash([]);
-      this.text(R.text, this.sx(R.x), this.sy(R.z), 'rgba(233,225,204,.85)', 15);
+      this.tag(R.text, this.sx(R.x), this.sy(R.z), 0, 'rgba(233,225,204,.85)', 15, 2);
     }
     this.marks(w, false);
     // How far away your noise carries
@@ -337,8 +359,7 @@ export class Chart {
     c.stroke();
     c.setLineDash([]);
     // Clouds: every place each sound could be
-    const list = [...w.contacts.values()],
-      names: [string, number, number, number, boolean][] = [];
+    const list = [...w.contacts.values()];
     for (const q of list) {
       const b = q.belief,
         on = q.id === this.picked,
@@ -385,11 +406,11 @@ export class Chart {
         }
         if (q.known) this.ship(px, py, v > 0.8 ? h : 0, q.kind, on ? '#aef5ea' : TEAL);
       }
-      names.push([q.label, px, py, Math.max(18, Math.min(60, (b.b * 1.5) / this.k + 12)), on]);
+      const g = Math.max(18, Math.min(60, (b.b * 1.5) / this.k + 12)),
+        war = q.kind === 'escort' || q.kind === 'hunter';
+      // Something you have not heard for a while keeps its shape, but fades
+      this.tag(q.label, px, py, g, on ? '#c9fff6' : old > 0.6 ? 'rgba(95,216,200,.6)' : TEAL, on ? 15 : 14, on ? 0 : war ? 3 : 5);
     }
-    this.used = [[X - 16, Y - 16, X + 16, Y + 16]];
-    names.sort((a, b) => +b[4] - +a[4]);
-    for (const [s, x, y, g, on] of names) this.label(s, x, y, g, on ? '#c9fff6' : TEAL, on ? 15 : 14, on);
     // Where the shot would go
     const pick = w.contacts.get(this.picked);
     if (pick && w.left > 0 && !w.result) {
@@ -423,7 +444,26 @@ export class Chart {
       c.stroke();
     }
     for (const k of w.torps) {
-      if (!k.mine) continue;
+      if (!k.mine) {
+        // Theirs is only heard, so it is only a direction
+        const a = bearing(y.x, y.z, k.x, k.z),
+          L = Math.hypot(this.w, this.h);
+        if (Math.hypot(k.x - y.x, k.z - y.z) > 2600) continue;
+        c.strokeStyle = `rgba(255,90,69,${0.55 + 0.35 * Math.sin(now * 8)})`;
+        c.lineWidth = 2.5;
+        c.setLineDash([10, 7]);
+        c.lineDashOffset = now * 60;
+        c.beginPath();
+        c.moveTo(X + Math.sin(a) * 20, Y - Math.cos(a) * 20);
+        c.lineTo(X + Math.sin(a) * L, Y - Math.cos(a) * L);
+        c.stroke();
+        c.setLineDash([]);
+        c.lineDashOffset = 0;
+        this.tag('Torpedo', X + Math.sin(a) * 80, Y - Math.cos(a) * 80, 0, '#ff9a88', 15, 1);
+        continue;
+      }
+      const left = (this.eta.get(k.id) ?? 0) - w.t;
+      if (left > 0.5) this.tag(`${Math.ceil(left)} s`, this.sx(k.x), this.sy(k.z), 14, BONE, 14, 2);
       const tx = this.sx(k.x),
         ty = this.sy(k.z);
       c.strokeStyle = 'rgba(233,225,204,.5)';
@@ -468,6 +508,24 @@ export class Chart {
         }
       }
     }
+    // Depth charges on their way down: get out of the circle
+    for (const k of w.charges) {
+      if (Math.hypot(k.x - y.x, k.z - y.z) > 900) continue;
+      const cx = this.sx(k.x),
+        cy = this.sy(k.z),
+        r = Math.max(7, 58 / this.k);
+      c.fillStyle = 'rgba(255,70,50,.16)';
+      c.strokeStyle = `rgba(255,90,69,${0.6 + 0.3 * Math.sin(now * 7)})`;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(cx, cy, r, 0, TAU);
+      c.fill();
+      c.stroke();
+      c.fillStyle = RED;
+      c.beginPath();
+      c.arc(cx, cy, 2.6, 0, TAU);
+      c.fill();
+    }
     this.sub(X, Y, y.h, BONE);
     c.strokeStyle = 'rgba(233,225,204,.55)';
     c.lineWidth = 1.5;
@@ -477,6 +535,7 @@ export class Chart {
     c.stroke();
     this.sounds(X, Y, now);
     this.scale();
+    this.place([X - 16, Y - 16, X + 16, Y + 16], this.auto);
   }
   /** Every sound that just happened, drawn as an arc on the side it came from. */
   private sounds(X: number, Y: number, now: number) {
@@ -496,7 +555,9 @@ export class Chart {
         c.stroke();
         c.lineWidth *= 0.5;
       }
-      if (a.text) this.label(a.text, X + Math.sin(a.b) * (r + 34), Y - Math.cos(a.b) * (r + 34), 0, a.color, 15, false);
+      // Only the newest of each kind is named
+      if (a.text && !this.arcs.slice(i + 1).some((o) => o.text === a.text))
+        this.tag(a.text, X + Math.sin(a.b) * (r + 34), Y - Math.cos(a.b) * (r + 34), 0, a.color, 15, 2);
       c.globalAlpha = 1;
     }
   }
@@ -517,6 +578,24 @@ export class Chart {
     this.text(m < 1000 ? `${m} m` : `${m / 1000} km`, x + l / 2, y - 10, 'rgba(233,225,204,.8)', 12);
   }
   private used: [number, number, number, number][] = [];
+  private tags: [number, string, number, number, number, string, number][] = [];
+  /** Asks for a name to be written. Low ranks come first. */
+  private tag(s: string, x: number, y: number, gap: number, color: string, size: number, rank: number) {
+    if (x > -40 && y > -40 && x < this.w + 40 && y < this.h + 40) this.tags.push([rank, s, x, y, gap, color, size]);
+  }
+  /** Writes every name asked for, most important first, keeping clear of your boat, the figures and the scale. */
+  private place(boat: [number, number, number, number], auto = true) {
+    this.used = [
+      boat,
+      [0, 0, this.w, this.top],
+      [0, this.h - this.foot, this.w, this.h],
+      [this.w - 76, this.h - 34, this.w, this.h],
+    ];
+    if (!auto) this.used.push([this.w - 58, this.top, this.w, this.top + 58]);
+    this.tags.sort((a, b) => a[0] - b[0]);
+    for (const [rank, s, x, y, gap, color, size] of this.tags) this.label(s, x, y, gap, color, size, rank === 0);
+    this.tags = [];
+  }
   /** Writes a name where it does not cover another one; less important names give way. */
   private label(s: string, x: number, y: number, gap: number, color: string, size: number, must: boolean) {
     const c = this.c;
@@ -530,16 +609,20 @@ export class Chart {
       [-w / 2 - 14, 0],
       [w / 2 + 10, gap],
       [-w / 2 - 10, -gap],
+      [-w / 2 - 10, gap],
+      [w / 2 + 10, -gap],
+      [0, gap + h],
+      [0, -gap - h],
     ]) {
       const X = clamp(x + dx, w / 2 + 2, Math.max(w / 2 + 2, this.w - w / 2 - 2)),
-        Y = clamp(y + dy, 44, this.h - 12),
+        Y = clamp(y + dy, this.top + h / 2 + 1, this.h - 12 - this.foot),
         r: [number, number, number, number] = [X - w / 2, Y - h / 2, X + w / 2, Y + h / 2];
       if (this.used.some((u) => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1])) continue;
       this.used.push(r);
       this.text(s, X, Y, color, size);
       return;
     }
-    if (must) this.text(s, x, clamp(y + gap, 44, this.h - 12), color, size);
+    if (must) this.text(s, x, clamp(y + gap, this.top + 14, this.h - 12 - this.foot), color, size);
   }
   /** Which contact is under a finger. */
   at(px: number, py: number, w: World) {
@@ -570,9 +653,10 @@ export class Chart {
       add(f.you.x, f.you.z);
       for (const q of f.boats) if (Math.hypot(q.x - f.you.x, q.z - f.you.z) < 3400) add(q.x, q.z);
     }
+    // The bottom edge is kept free for the key
     this.x = (a + b) / 2;
-    this.z = (c + d) / 2;
-    this.k = clamp(Math.max((b - a) / (this.w - 20), (d - c) / (this.h - 20)), 2, 30);
+    this.k = clamp(Math.max((b - a) / (this.w - 20), (d - c) / (this.h - 60)), 2, 30);
+    this.z = (c + d) / 2 + 20 * this.k;
   }
   replay(w: World, t: number, show: { teal: boolean; red: boolean }) {
     const c = this.c,
@@ -627,16 +711,13 @@ export class Chart {
       }
     if (show.red)
       for (const q of f.red) {
-        // Keep the words clear of your own boat
-        let line = this.sy(q.o.z) - Math.min(70, q.o.b / this.k) - 12;
-        if (Math.abs(this.sx(q.o.x) - X) < 130 && Math.abs(line - Y) < 30) line = Y - 30;
         this.oval(q.o, 1.7);
         c.fillStyle = 'rgba(255,70,50,.17)';
         c.fill();
         c.strokeStyle = RED;
         c.lineWidth = 2;
         c.stroke();
-        this.text('They think you are somewhere here', this.sx(q.o.x), line, '#ff9a88', 14);
+        this.tag('They think you are here', this.sx(q.o.x), this.sy(q.o.z), Math.min(70, q.o.b / this.k) + 12, '#ff9a88', 14, 1);
       }
     for (const b of f.boats) {
       const n = g.boats.find((o) => o.id === b.id) ?? b;
@@ -646,6 +727,15 @@ export class Chart {
         b.h + wrap(n.h - b.h) * k,
         kind.get(b.id) ?? 'freighter',
         kind.get(b.id) === 'raft' ? BONE : RED,
+      );
+      this.tag(
+        NAMES[kind.get(b.id) ?? 'freighter'],
+        this.sx(lerp(b.x, n.x, k)),
+        this.sy(lerp(b.z, n.z, k)),
+        20,
+        '#ff9a88',
+        13,
+        3,
       );
     }
     for (const p of f.torps) {
@@ -679,7 +769,11 @@ export class Chart {
       }
     }
     this.sub(X, Y, f.you.h + wrap(g.you.h - f.you.h) * k, BONE);
+    this.tag('You', X, Y, 24, BONE, 14, 0);
     this.scale();
+    this.top = 0;
+    this.foot = 34;
+    this.place([X - 12, Y - 12, X + 12, Y + 12]);
   }
 }
 export const relative = (w: World, x: number, z: number) => bearing(w.you.x, w.you.z, x, z);
