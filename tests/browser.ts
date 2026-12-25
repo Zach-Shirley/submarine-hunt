@@ -12,6 +12,8 @@ const live = process.argv[2],
     headless: true,
     args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
   });
+// On a shared computer, QUIET can name a helper that keeps the browser at the lowest priority
+if (process.env.QUIET) await (await import(process.env.QUIET)).quiet(browser);
 mkdirSync('shots', { recursive: true });
 const errors: string[] = [],
   hunt = (p: Page, js: string) => p.evaluate(`(async () => { const h = window.hunt; return ${js}; })()`) as Promise<any>;
@@ -41,8 +43,61 @@ async function fits(p: Page, where: string) {
   });
   assert.deepEqual(bad, [], where);
 }
-// ONLY=touch runs just the phone and tablet part
-const all = process.env.ONLY !== 'touch';
+/** Another window takes over. A hidden tab sends two signals at once. */
+const goAway = (p: Page, hidden = false) =>
+    p.evaluate((h) => {
+      document.hasFocus = () => false;
+      const seen = (v: boolean) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      dispatchEvent(new Event('blur'));
+      if (h) {
+        seen(true);
+        seen(false);
+      }
+    }, hidden),
+  middle = async (p: Page, sel: string) => {
+    const r = (await p.locator(sel).first().boundingBox())!;
+    return [r.x + r.width / 2, r.y + r.height / 2] as const;
+  };
+// ONLY=touch runs just the phone and tablet part, ONLY=away just the part about leaving the window
+const all = !process.env.ONLY;
+if (all || process.env.ONLY === 'away')
+  for (const touch of process.env.TOUCH ? [true] : [false, true]) {
+    const p = await open(touch ? 375 : 1440, touch ? 812 : 900, touch),
+      press = (x: number, y: number) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)),
+      menu = () => p.locator('.modal').count(),
+      orders = () =>
+        hunt(p, 'JSON.stringify([h.world.gear, h.world.goto, h.world.torps.length, h.world.pings.length, h.world.you.wantD])');
+    await goAway(p);
+    assert.equal(await menu(), 0, 'nothing pauses on the title');
+    await hunt(p, "h.begin('convoy', 'easy', 2)");
+    const was = await orders();
+    for (const hidden of [false, true]) {
+      await goAway(p, hidden);
+      assert.equal(await menu(), 1, `leaving pauses, tab hidden: ${hidden}`);
+      const t = await hunt(p, 'h.world.t');
+      await p.waitForTimeout(700);
+      assert.equal(await hunt(p, 'h.world.t'), t, 'time stands still');
+      await press(...(await middle(p, '.modal [data-do=leave]')));
+      assert.equal(await menu(), 0, 'the click back resumes');
+      assert.equal(await hunt(p, 'h.screen'), 'game', 'and does not press Leave');
+    }
+    for (const sel of ['.chart', '.depth', '[data-do=ping]', '[data-do=fire]', '[data-gear="3"]']) {
+      const spot = await middle(p, sel);
+      await goAway(p);
+      await press(...spot);
+      assert.equal(await menu(), 0, `the click back resumes over ${sel}`);
+      assert.equal(await orders(), was, `and gives no order over ${sel}`);
+    }
+    await goAway(p);
+    await p.evaluate(() => (document.hasFocus = () => true));
+    await p.click('.modal [data-do=options2]');
+    assert.ok(await p.locator('.modal [data-opt=volume]').count(), 'once back, the pause menu works as before');
+    await p.close();
+    console.log(`ok  leaving the window pauses, coming back only resumes, ${touch ? 'touch' : 'mouse'}`);
+  }
 // The first mission, by hand, following the guide
 if (all) {
   const p = await open(1440, 900);
@@ -138,6 +193,7 @@ for (const [w, h] of [
   [812, 375],
   [768, 1024],
 ]) {
+  if (process.env.ONLY === 'away') break;
   const p = await open(w, h, true);
   await fits(p, `title at ${w}`);
   await p.tap('[data-do=missions]');

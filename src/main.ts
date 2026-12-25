@@ -13,6 +13,7 @@ import { LEVELS, type Event, type LevelId, type Mission } from './sim/types.ts';
 import { DT, NAMES, SCOPE, World, far } from './sim/world.ts';
 import { moments, verdict, type Moment } from './ui/after.ts';
 import { Audio } from './ui/audio.ts';
+import { onReturn } from './ui/back.ts';
 import { AMBER, BONE, Chart, RED, TEAL } from './ui/chart.ts';
 import { Coach } from './ui/coach.ts';
 import { Gauge, Strip } from './ui/gauge.ts';
@@ -275,8 +276,11 @@ function modal(html: string, close = 'Close') {
   box.addEventListener('scroll', more, { passive: true });
   more();
 }
+/** The game paused because the player went to another window. */
+let away = false;
 function pause(on = !paused) {
   if (screen !== 'game' || w.result) return;
+  away = false;
   paused = on;
   $('.modal')?.remove();
   audio.quiet(on);
@@ -609,11 +613,23 @@ addEventListener('keydown', (e) => {
   refresh();
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+const leave = () => {
+  if (screen !== 'game' || paused || w.result) return;
+  pause(true);
+  away = true;
+};
+addEventListener('blur', () => {
+  keys.clear();
+  leave();
+});
+onReturn(
+  () => away && paused && !!$('.modal [data-do=leave]'),
+  () => pause(false),
+);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (screen === 'game' && !paused && !w.result) pause(true);
-    else audio.quiet(true);
+    leave();
+    audio.quiet(true);
   } else {
     lastFrame = 0;
     if (!paused) audio.quiet(false);
