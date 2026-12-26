@@ -103,6 +103,31 @@ check('a captain who does nothing never wins', () => {
 check('patrol numbers always give the same patrol', () => {
   for (let i = 1; i < 40; i++) assert.deepEqual(patrol(i), patrol(i));
 });
+check('the periscope can come up after slowing from full to half', () => {
+  const w = new World(missionById('first-shot'), 'easy', 1);
+  w.setDepth(13);
+  w.setGear(3);
+  for (let i = 0; i < 900; i++) w.step();
+  assert.ok(w.you.depth <= 15 && w.you.v > 12, 'shallow and at full speed');
+  assert.ok(!w.canScope, 'too fast at full');
+  w.setGear(2);
+  for (let i = 0; i < 600 && !w.canScope; i++) w.step();
+  assert.ok(w.canScope, `still at ${w.you.v}`);
+});
+check('nothing after a win takes a mark away', () => {
+  for (const won of [true, false]) {
+    const w = new World(missionById('convoy'), 'hard', 1) as any,
+      e = w.boats.find((b: any) => b.kind === 'escort');
+    w.end(won, 'Over.');
+    w.told(w.minds[0], 'fixed', e, 'found you', 500);
+    w.hurt(20, 'A depth charge went off close by.');
+    w.you.depth = 260;
+    w.pilot(1);
+    assert.deepEqual(w.seals(), [won, won, won]);
+    assert.equal(w.fixes, won ? 0 : 1);
+    assert.ok(won ? w.you.hull === 100 : w.you.hull < 80, `hull ${w.you.hull}`);
+  }
+});
 const store = new Map<string, string>();
 Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },

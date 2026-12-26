@@ -350,18 +350,19 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
     );
   refresh();
 }
-function finish() {
-  const won = !!w.result?.won,
-    s = w.seals(),
-    bits = s.reduce((a, b, i) => a | (b ? 1 << i : 0), 0);
-  let fresh = false;
-  if (won) {
+/** Saves a win at once, in case the page is closed before the replay. */
+function keep() {
+  const bits = w.seals().reduce((a, b, i) => a | (b ? 1 << i : 0), 0);
+  if (w.result?.won) {
     const o = (save.won[mission.id] ??= {});
-    fresh = ((o[save.level] ?? 0) | bits) !== o[save.level];
     o[save.level] = (o[save.level] ?? 0) | bits;
     store(save);
   }
-  void fresh;
+  return bits;
+}
+function finish() {
+  const won = !!w.result?.won,
+    bits = keep();
   const list = (tale = moments(w)),
     i = MISSIONS.findIndex((m) => m.id === mission.id),
     next = won && i >= 0 && i < MISSIONS.length - 1,
@@ -1222,6 +1223,7 @@ function advance(real: number, draw = true) {
       refresh();
     }
     if (w.result) {
+      if (!endT) keep();
       endT += real;
       if (endT > (w.you.sunk ? 5.5 : stage.deep.follow ? 8.5 : 4)) {
         endT = 0;

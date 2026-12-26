@@ -320,7 +320,8 @@ export class World {
   }
   get canScope() {
     const y = this.you;
-    return y.depth <= SCOPE + 2 && y.v <= 8 && this.sea.ice(y.x, y.z) < 1;
+    // Slowing from full, the speed closes in on 8 but never quite gets there
+    return y.depth <= SCOPE + 2 && y.v <= 8.2 && this.sea.ice(y.x, y.z) < 1;
   }
   get sight() {
     return 3600 * (1 - 0.72 * (this.plan.sea.fog ?? 0)) * (0.62 + 0.38 * (this.plan.sea.moon ?? 1));
@@ -473,6 +474,7 @@ export class World {
     );
   }
   private told(m: Mind, kind: 'heard' | 'fixed', who: Boat, why: string, d: number) {
+    if (this.result?.won) return;
     if (this.firstHeard < 0) this.firstHeard = this.t;
     if (kind === 'fixed') this.fixes++;
     if (this.t - m.told < 12) return;
@@ -524,7 +526,7 @@ export class World {
     }
     y.wantV = SPEEDS[this.gear];
     if (!this.canScope) this.scope = false;
-    if (y.depth > SAFE + 5) {
+    if (y.depth > SAFE + 5 && !this.result?.won) {
       const over = y.depth - SAFE;
       y.hull -= dt * 0.03 * over * this.level.hurt;
       if (this.r() < dt * 0.25) this.say('creak', 'The hull groans. You are too deep.', { size: clamp(over / 40, 0.2, 1) });
@@ -1206,7 +1208,7 @@ export class World {
   private hurt(n: number, why: string) {
     const y = this.you;
     n *= this.level.hurt;
-    if (n < 1 || y.sunk) return;
+    if (n < 1 || y.sunk || this.result?.won) return;
     y.hull -= n;
     this.say('hurt', `${why} Hull at ${Math.max(0, Math.round(y.hull))}%.`, { size: clamp(n / 50, 0.15, 1) });
     if (y.hull <= 0) this.sinkYou(why);
