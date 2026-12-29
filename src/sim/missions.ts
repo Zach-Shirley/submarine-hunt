@@ -9,9 +9,8 @@ export const MISSIONS: Mission[] = [
     name: 'First Shot',
     idea: 'Listening, turning, and one good shot',
     brief: [
-      'A lone freighter is crossing the strait tonight with no escort. Nobody knows we are here.',
-      'You cannot see it. You can hear it. Each sound gives you a direction, and as you move, the directions cross and the cloud on your chart closes in on the ship.',
-      'When the cloud is small, fire one torpedo.',
+      'A lone freighter is close by, with no escort. Nobody knows we are here.',
+      'You can hear it but not see it. Turn across the sound, let the cloud on the chart shrink onto the ship, and fire.',
     ],
     tip: 'Move across the sound, not straight at it. That is how you learn how far away it is.',
     sea: {
@@ -25,22 +24,22 @@ export const MISSIONS: Mission[] = [
       hills: [{ x: 1500, z: 1900, r: 700, top: 60 }],
       wrecks: [{ x: -420, z: 640, turn: 0.7 }],
     },
-    you: { x: 0, z: 1250, h: 0, depth: 40, speed: 0, torps: 4, decoys: 2 },
+    you: { x: 0, z: 1250, h: 0, depth: 40, speed: 1, torps: 4, decoys: 2 },
     foes: [
       {
         kind: 'freighter',
-        x: -1700,
-        z: -420,
-        v: 4,
+        x: -800,
+        z: 200,
+        v: 5,
         route: [
-          [600, -520],
-          [3700, -700],
+          [600, 100],
+          [3700, -80],
         ],
         target: true,
       },
     ],
     goals: [{ kind: 'sink', text: 'Sink the freighter', need: 1 }],
-    report: { x: -1500, z: -420, r: 700, text: 'Freighter reported' },
+    report: { x: -800, z: 200, r: 500, text: 'Freighter reported' },
     teach: true,
   },
   {

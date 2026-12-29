@@ -101,12 +101,7 @@ if (all || process.env.ONLY === 'away')
 // The first mission, by hand, following the guide
 if (all) {
   const p = await open(1440, 900);
-  await p.click('[data-do=missions]');
-  await p.click('[data-mission=first-shot]');
-  await p.click('[data-do=go]');
-  await hunt(p, 'h.skip(5)');
-  assert.match(await p.innerText('.coach'), /speed to Slow/);
-  await p.click('[data-gear="1"]');
+  await p.click('[data-do=first]');
   await hunt(p, 'h.skip(3)');
   assert.match(await p.innerText('.coach'), /left of your boat/);
   const at = await hunt(p, '({ x: h.chart.sx(h.world.you.x - 700), y: h.chart.sy(h.world.you.z) })'),

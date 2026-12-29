@@ -149,11 +149,12 @@ function show(s: Screen, html = '', cls = '') {
 }
 function title() {
   attract();
-  const n = MISSIONS.filter((m) => save.won[m.id]?.[save.level]).length;
+  const n = MISSIONS.filter((m) => save.won[m.id]?.[save.level]).length,
+    fresh = !Object.keys(save.won).length; // a new player goes straight to the first shot
   show(
     'title',
     `<div class="hero"><h1>Submarine<br>Hunt</h1><p>One boat in dark water. You cannot see them. Listen, work out where they are, and shoot before they hear you.</p>
-    <div class="col"><button class="main" data-do="missions">${n ? 'Continue' : 'Start'}</button><button data-do="patrol">Quick patrol</button><button data-do="options">Settings</button><button data-do="help">How it works</button></div></div>`,
+    <div class="col">${fresh ? '<button class="main" data-do="first">Start</button><button data-do="missions">Missions</button>' : `<button class="main" data-do="missions">${n ? 'Continue' : 'Start'}</button>`}<button data-do="patrol">Quick patrol</button><button data-do="options">Settings</button><button data-do="help">How it works</button></div></div>`,
   );
 }
 function missions() {
@@ -310,7 +311,6 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   attractW = null;
   w = new World(m, save.level, seed);
   coach = new Coach(!!m.teach, touch);
-  if (m.teach) w.setGear(0);
   seen = rate = 0;
   quick = 0;
   quickOff = false;
@@ -480,6 +480,7 @@ const act: Record<string, () => void> = {
   patrol: () =>
     brief(patrol(save.patrols + 1 + (mission.id === `patrol-${save.patrols + 1}` ? 1 + Math.floor(Math.random() * 900) : 0))),
   go: () => begin(mission),
+  first: () => begin(MISSIONS[0]),
   retry: () => begin(mission),
   shut: () => {
     // Closing Settings or help goes back to the pause menu, not straight into the sea
@@ -1134,7 +1135,12 @@ function idle(): number {
   }
   if (!save.quick || quickOff || rate || w.result || now < busyT || wantScope || mode === 'scope' || w.holding) return 0;
   // The first mission goes gently
-  if (coach.on ? coach.i !== 3 : coach.text) return 0;
+  if (coach.on && coach.i === 3) {
+    // The long middle of the first torpedo's run passes quicker; the last seconds do not
+    const run = w.torps.find((q) => q.mine && eta.has(q.id));
+    return run && eta.get(run.id)! - w.t > 14 ? 2 : 0;
+  }
+  if (coach.on ? coach.i !== 1 : coach.text) return 0;
   if (w.torps.length || w.plan.mines || (w.sea.ice(y.x, y.z) >= 1 && y.depth < 65) || w.sea.floor(y.x, y.z) - y.depth < 14)
     return 0;
   let rush = 8;
@@ -1147,7 +1153,7 @@ function idle(): number {
     if (c.kind === 'raft' && d < 500) return 0;
     if (c.kind !== 'raft' && w.ready() && w.aim(c).odds >= (coach.on ? 0.75 : 0.6)) return 0;
   }
-  return coach.on ? 4 : rush;
+  return coach.on ? 2 : rush;
 }
 function advance(real: number, draw = true) {
   now += real;
