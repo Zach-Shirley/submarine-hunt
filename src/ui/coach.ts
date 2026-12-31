@@ -25,7 +25,7 @@ export class Coach {
   }
   private steps: Step[] = [
     {
-      text: 'A freighter is somewhere in the teal cloud. Turn across it to find out where: tap the chart to the left of your boat.',
+      text: 'There, that sound. The freighter is somewhere in the teal cloud. Turn across it to find out where: tap the chart to the left of your boat.',
       show: 'chart',
       done: (w, c) => w.contacts.size > 0 && Math.abs(wrap(w.you.h - c.h0)) > 0.35,
     },
@@ -83,6 +83,8 @@ export class Coach {
         this.since = now;
       }
       this.text = this.steps[this.i].text;
+      // Nothing has been heard in the first seconds, so there is no cloud to talk about yet
+      if (this.i === 0 && !w.contacts.size) this.text = 'A freighter was seen inside the dashed circle. To listen for it, turn: tap the chart to the left of your boat.';
       const q = [...w.contacts.values()][0];
       if (this.i === 1 && now - this.since > 25 && w.t > 60 && q && w.aim(q).odds < 0.15 && Math.sin(w.you.h) > 0.1)
         this.text = 'The directions are not crossing, because you are moving along with the ship. Turn left, to the west.';
