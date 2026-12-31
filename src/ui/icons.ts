@@ -21,6 +21,7 @@ export const ICONS = {
   ),
   pause: i('<path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" fill="currentColor"/>'),
   play: i('<path d="M7 4.500v15l12-7.500z" fill="currentColor"/>'),
+  skip: i('<path d="M3.500 5.500v13l8.500-6.500zM12.500 5.500v13l8.500-6.500z" fill="currentColor"/>'),
   sound: i(
     `<g ${L}><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18.200 6.500a8 8 0 0 1 0 11"/></g>`,
   ),

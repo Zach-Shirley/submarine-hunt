@@ -799,10 +799,62 @@ kbd {
   padding: 0 14px;
   background: rgba(20, 14, 13, 0.85);
 }
+.skip {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 13px;
+  background: rgba(20, 14, 13, 0.88);
+  border-color: #7d5a3a;
+  overflow: hidden;
+}
+.skip[hidden] {
+  display: none;
+}
+.skip svg {
+  width: 20px;
+  height: 20px;
+  color: var(--amber);
+}
+.skip svg,
+.skip span {
+  position: relative;
+}
+.skip s {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(232, 160, 60, 0.38);
+}
+.skip.go {
+  border-color: var(--amber);
+}
+.skip.off {
+  opacity: 0.5;
+}
 .tabs [aria-pressed='true'] {
   background: var(--bone);
   color: #1a100d;
   border-color: var(--bone);
+}
+/* On small screens the briefing scrolls, and its buttons stay in reach */
+@media (max-width: 760px), (max-height: 640px) {
+  .brief article {
+    overflow: clip;
+  }
+  .txt .row {
+    position: sticky;
+    bottom: -19px;
+    margin: 0 -18px -18px;
+    padding: 26px 18px 18px;
+    background: linear-gradient(transparent, var(--panel) 24px);
+  }
+  .txt .row .main {
+    flex: 1;
+  }
 }
 .tabs .wait {
   border-color: var(--amber);

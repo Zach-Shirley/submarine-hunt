@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { Captain, type Player, type Style } from '../src/sim/captains.ts';
 import { MISSIONS, missionById, patrol } from '../src/sim/missions.ts';
 import type { LevelId } from '../src/sim/types.ts';
+import { LONG, Skip, unsafe } from '../src/sim/skip.ts';
 import { World } from '../src/sim/world.ts';
+import { skipping } from '../tools/skipping.ts';
 
 const play = (id: string, level: LevelId, style: Player, seed: number) => {
   const w = new World(missionById(id), level, seed),
@@ -99,6 +101,36 @@ check('a captain who does nothing never wins', () => {
   for (const m of MISSIONS)
     for (const l of ['easy', 'standard', 'hard'] as LevelId[])
       assert.ok(!play(m.id, l, 'idle', 1).result?.won, `${m.id} on ${l}`);
+});
+check('a skip lasts a minute at most, stops for danger, and is refused under attack', () => {
+  const w = new World(missionById('convoy'), 'easy', 1),
+    s = new Skip(w, 0, new Map());
+  let why = '';
+  while (!why) {
+    w.step();
+    why = s.check(w);
+  }
+  assert.ok(w.t <= LONG + 0.2, `ran ${w.t} s`);
+  const t = new Skip(w, 0, new Map());
+  w.say('splash', 'Splash, north. Depth charge sinking.');
+  assert.match(t.check(w), /Splash/);
+  assert.equal(unsafe(w), '');
+  w.charges.push({ x: w.you.x + 50, z: w.you.z, depth: 10, set: 40 });
+  assert.match(unsafe(w), /depth charges/);
+});
+check('on Standard and Hard a skip never tells you that you were heard', () => {
+  for (const l of ['easy', 'standard', 'hard'] as LevelId[]) {
+    const w = new World(missionById('convoy'), l, 1),
+      s = new Skip(w, 0, new Map());
+    w.say('heard', 'A warship heard your propeller.');
+    assert.equal(!!s.check(w), l === 'easy');
+  }
+});
+check('skipping whenever it is allowed still wins every mission on Easy', () => {
+  for (const m of MISSIONS) {
+    const n = [1, 2, 3, 4].filter((s) => skipping(m, 'easy', 'careful', s).w.result?.won).length;
+    assert.ok(n >= 3, `${m.id}: ${n} of 4`);
+  }
 });
 check('patrol numbers always give the same patrol', () => {
   for (let i = 1; i < 40; i++) assert.deepEqual(patrol(i), patrol(i));

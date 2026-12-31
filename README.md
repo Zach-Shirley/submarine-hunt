@@ -28,9 +28,10 @@ Speed makes noise. The amber ring on the chart is how far away you can be heard.
 | Decoy                                                                 | Decoy                  | Q        |
 | Next target                                                           | Tap a ship             | Tab      |
 | Room, outside, periscope                                              | Tabs on the picture    | 1 2 3    |
+| Skip ahead, up to a minute                                            | Skip ahead             | X        |
 | Faster time (it also speeds up by itself in quiet water), pause, mute | Buttons at the top     | T, P, M  |
 
-A new player's Start button goes straight into the first mission, which teaches turning, listening and one shot, in that order. The first torpedo usually leaves within about half a minute. On a phone, words have their own line under the picture, one message at a time. When charges are sinking near you, the chart closes in and circles them. Every sound is also drawn, so the game can be played muted.
+A new player's Start button goes straight into the first mission, which teaches turning, listening and one shot, in that order. The first torpedo usually leaves within about half a minute. On a phone, words have their own line under the picture, one message at a time. **Skip ahead** lets up to a minute at sea pass in a few seconds. It stops at once, and says why, when a new ship is heard, a warship closes in, a shot gets good or starts to slip away, your torpedo is about to arrive, or you reach the place you tapped. It is refused while charges or torpedoes are near you. When charges are sinking near you, the chart closes in and circles them. Every sound is also drawn, so the game can be played muted.
 
 ## Fair enemies
 

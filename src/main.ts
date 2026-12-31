@@ -9,6 +9,7 @@ import { Stage, type View } from './render/stage.ts';
 import { bearing, clamp, clock, degrees, lerp, wind, wrap } from './sim/math.ts';
 import { MISSIONS, missionById, patrol } from './sim/missions.ts';
 import { Sea } from './sim/sea.ts';
+import { FAST, LONG, Skip, unsafe } from './sim/skip.ts';
 import { LEVELS, type Event, type LevelId, type Mission } from './sim/types.ts';
 import { DT, NAMES, SCOPE, World, far } from './sim/world.ts';
 import { moments, verdict, type Moment } from './ui/after.ts';
@@ -41,6 +42,8 @@ let screen: Screen = 'title',
   quick = 0, // time running faster by itself
   quickOff = false,
   hinted = false,
+  skip: Skip | null = null, // time jumping ahead because the player asked
+  pinged = -99,
   busyT = 0,
   order = '',
   askT = -99,
@@ -74,6 +77,7 @@ ui.innerHTML = `
     <div class="tabs">
       <button data-view="room">${ICONS.room}<span>Room</span></button><button data-view="outside">${ICONS.outside}<span>Outside</span></button><button data-view="scope">${ICONS.scope}<span>Periscope</span></button>
     </div>
+    <button class="skip" data-do="skip" hidden><s></s>${ICONS.skip}<span>Skip ahead</span></button>
     <div class="dread"></div>
   </div>
   <div class="say"><div class="goals"></div><div class="coach" hidden role="status"></div><div class="log" aria-live="polite"></div></div>
@@ -254,7 +258,8 @@ function help() {
   <p>A <b>ping</b> is a loud pulse that echoes off everything. You see them all, and they all hear it. Every third ping they hear brings another warship.</p>
   <p><b>Torpedoes</b> run to where the target should be, then listen for it. The number on the button is your chance to hit.</p>
   <p><b>Hiding:</b> the cold line, the seabed, wrecks and ice all help. A warship cannot find what is straight below it.</p>
-  <h3>Keys</h3><p class="keys"><span><kbd>A</kbd><kbd>D</kbd> turn</span> <span><kbd>W</kbd><kbd>S</kbd> speed</span> <span><kbd>R</kbd><kbd>F</kbd> up and down</span> <span><kbd>Space</kbd> ping</span> <span><kbd>Enter</kbd> fire</span> <span><kbd>Q</kbd> decoy</span> <span><kbd>Tab</kbd> next target</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views</span> <span><kbd>T</kbd> time</span> <span><kbd>P</kbd> pause</span> <span><kbd>M</kbd> mute</span></p>
+  <p><b>Skip ahead</b> lets up to a minute pass in a few seconds. It stops at once when something needs you, and says what.</p>
+  <h3>Keys</h3><p class="keys"><span><kbd>A</kbd><kbd>D</kbd> turn</span> <span><kbd>W</kbd><kbd>S</kbd> speed</span> <span><kbd>R</kbd><kbd>F</kbd> up and down</span> <span><kbd>Space</kbd> ping</span> <span><kbd>Enter</kbd> fire</span> <span><kbd>Q</kbd> decoy</span> <span><kbd>Tab</kbd> next target</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views</span> <span><kbd>X</kbd> skip ahead</span> <span><kbd>T</kbd> time</span> <span><kbd>P</kbd> pause</span> <span><kbd>M</kbd> mute</span></p>
   <p>With a mouse or a finger: tap the chart to steer there, tap a cloud to choose it, drag the depth column, drag the view to look around.</p>`);
 }
 function options() {
@@ -281,6 +286,7 @@ function modal(html: string, close = 'Close') {
 let away = false;
 function pause(on = !paused) {
   if (screen !== 'game' || w.result) return;
+  halt();
   away = false;
   paused = on;
   $('.modal')?.remove();
@@ -314,6 +320,8 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   seen = rate = 0;
   quick = 0;
   quickOff = false;
+  skip = null;
+  pinged = -99;
   busyT = 12;
   order = '';
   askT = -99;
@@ -450,11 +458,13 @@ function tabs() {
   put('.tabs [data-view=scope] span', now - askT < 6 ? 'Come up?' : 'Periscope');
 }
 function gear(g: number) {
+  halt();
   if (g === w.gear) return;
   w.setGear(g);
   audio.play('lever');
 }
 function fire() {
+  halt();
   const c = w.contacts.get(chart.picked);
   if (!c)
     return note(w.contacts.size ? 'Choose a target on the chart first.' : 'Nothing to shoot at yet. Keep listening.', 'amber');
@@ -472,7 +482,32 @@ function fire() {
     resizeSoon();
   }
 }
+/** Lets up to a minute at sea pass in a few seconds. It ends by itself when something needs the player. */
+function jump() {
+  if (skip) return halt();
+  const no = unsafe(w);
+  if (no) return note(no, 'amber');
+  if (w.result || paused || $('.skip').hidden) return;
+  if (!save.skipped) {
+    save.skipped = true;
+    store(save);
+  }
+  coach.hush('skip');
+  if (stage.deep.follow) setView(before === 'scope' ? 'room' : before);
+  skip = new Skip(w, chart.picked, eta, pinged);
+  refresh();
+}
+function halt(why = '') {
+  if (!skip) return;
+  pinged = skip.pingAt;
+  skip = null;
+  acc = 0;
+  busyT = Math.max(busyT, now + 4);
+  if (why) note(why, 'bone', 5, 'skip');
+  refresh();
+}
 const act: Record<string, () => void> = {
+  skip: jump,
   title,
   missions,
   options,
@@ -507,6 +542,7 @@ const act: Record<string, () => void> = {
   help2: help,
   pause: () => pause(),
   time: () => {
+    halt();
     if (quick) {
       quick = 0;
       quickOff = true;
@@ -515,10 +551,12 @@ const act: Record<string, () => void> = {
     refresh();
   },
   ping: () => {
+    halt();
     if (!w.ping()) note('The sonar needs a few seconds before it can ping again.', 'amber');
   },
   fire,
   decoy: () => {
+    halt();
     if (!w.dropDecoy()) note('No decoys left.', 'amber');
   },
   centre: () => (chart.auto = true),
@@ -604,6 +642,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'enter') fire();
   else if (k === 'q') act.decoy();
   else if (k === 't') act.time();
+  else if (k === 'x') jump();
   else if (k === 'p' || k === 'escape') $('.modal') ? act.shut() : pause();
   else if (k === '1') setView('room');
   else if (k === '2') setView('outside');
@@ -696,6 +735,7 @@ drag(chart.canvas, {
     if (c && c !== chart.picked) chart.picked = c;
     else {
       const p = chart.world2(x, y);
+      halt();
       w.steerTo(p.x, p.z);
       audio.play('tick');
       if (w.gear === 0) note('Course set. The boat only turns while it is moving, so choose a speed.', 'amber');
@@ -715,6 +755,7 @@ const depthTo = (e: PointerEvent) => {
   const d = gauge.depth(e.clientY - gauge.canvas.getBoundingClientRect().top),
     L = w.plan.sea.layer,
     s = d < 22 ? SCOPE : L && Math.abs(d - L) < 7 ? L + 12 : Math.round(d / 5) * 5;
+  halt();
   w.setDepth(s);
 };
 drag(gauge.canvas, { down: depthTo, move: (_x, _y, e) => depthTo(e) });
@@ -1068,6 +1109,12 @@ function refresh() {
   put('.fire i', s);
   put('.fire em', c && w.left ? `${odds}%<small>chance</small>` : '');
   $('[data-do=centre]').hidden = chart.auto;
+  const j = $('.skip');
+  j.hidden = !!w.result || mode === 'scope' || (coach.on && (coach.i === 0 || coach.i === 2));
+  j.classList.toggle('off', !skip && !!unsafe(w));
+  j.classList.toggle('go', !!skip);
+  put('.skip span', skip ? 'Stop' : 'Skip ahead');
+  $('s', j).style.width = skip ? `${clamp((w.t - skip.from) / LONG, 0, 1) * 100}%` : '0';
   // The guide
   let t = coach.text;
   const k = $('.coach'),
@@ -1085,7 +1132,7 @@ function refresh() {
     k.textContent = t;
     words();
     for (const e of hud.querySelectorAll('.lit')) e.classList.remove('lit');
-    const m = { gear: '.gear', chart: '.sheetmap', time: '.time', fire: '.fire', depth: '.depth' }[coach.show];
+    const m = { gear: '.gear', chart: '.sheetmap', time: '.time', fire: '.fire', depth: '.depth', skip: '.skip' }[coach.show];
     if (m) $(m, hud).classList.add('lit');
   }
 }
@@ -1124,7 +1171,7 @@ let slowT = 0;
 /** When each of your torpedoes should reach its target. */
 const eta = new Map<number, number>();
 chart.eta = eta;
-const pace = () => (w.result ? 1 : rate ? RATES[rate] : quick || 1);
+const pace = () => (w.result ? 1 : skip ? FAST : rate ? RATES[rate] : quick || 1);
 /** Nothing to decide and nothing dangerous near, judged only by what the player can see. */
 function idle(): number {
   const y = w.you,
@@ -1141,9 +1188,14 @@ function idle(): number {
     return run && eta.get(run.id)! - w.t > 14 ? 2 : 0;
   }
   if (coach.on ? coach.i !== 1 : coach.text) return 0;
-  if (w.torps.length || w.plan.mines || (w.sea.ice(y.x, y.z) >= 1 && y.depth < 65) || w.sea.floor(y.x, y.z) - y.depth < 14)
-    return 0;
+  // Your own torpedo's long run passes quicker, but not its last seconds, nor anyone else's
   let rush = 8;
+  for (const k of w.torps) {
+    const left = (eta.get(k.id) ?? 0) - w.t;
+    if (!k.mine || (left < 12 && left > -8)) return 0;
+    if (left > 0) rush = 4;
+  }
+  if (unsafe(w) || w.plan.mines || (w.sea.ice(y.x, y.z) >= 1 && y.depth < 65) || w.sea.floor(y.x, y.z) - y.depth < 14) return 0;
   for (const c of w.contacts.values()) {
     const d = Math.hypot(c.belief.mx - y.x, c.belief.mz - y.z);
     if ((c.kind === 'escort' || c.kind === 'hunter') && w.t - c.last < 90) {
@@ -1164,14 +1216,22 @@ function advance(real: number, draw = true) {
     if (live) {
       const turn = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       w.rudder = turn;
+      if (turn) halt();
       if (wantScope && w.canScope) setView('scope');
     }
     if (live) {
       const was = quick;
       quick = idle();
-      if (quick && !was && !hinted && !coach.text && !lines.length) {
+      if (quick && !hinted && !coach.text && (!save.skipped || (!was && !lines.length))) {
         hinted = true;
-        note('Quiet water. Time runs faster until something needs you.', 'bone');
+        if (save.skipped) note('Quiet water. Time runs faster until something needs you.', 'bone');
+        else
+          coach.once(
+            'skip',
+            'Nothing to do just now? Skip ahead: up to a minute passes in a moment, and it stops when something needs you.',
+            now,
+            'skip',
+          );
       }
     }
     dt = real * (live ? pace() : 1);
@@ -1182,7 +1242,11 @@ function advance(real: number, draw = true) {
       w.step();
       acc -= DT;
       if (live) {
+        const had = w.events.length > seen;
         while (seen < w.events.length) hear(w.events[seen++]);
+        const why = skip?.check(w);
+        // The crew has just said it, unless it is something only the skip was watching
+        if (why) halt(had && lines.some((q) => q.at === now && q.text === why) ? '' : why);
         if (pace() === 1 && acc > 0.4) acc = 0.4;
       }
     }

@@ -13,6 +13,7 @@ export interface Save {
   big: boolean;
   hints: boolean;
   /** Time speeds up by itself while nothing needs the player. */ quick: boolean;
+  /** The player has used Skip ahead, so it needs no more explaining. */ skipped: boolean;
   patrols: number;
 }
 const LEVELS: LevelId[] = ['easy', 'standard', 'hard'];
@@ -28,6 +29,7 @@ export function load(): Save {
     big: false,
     hints: true,
     quick: true,
+    skipped: false,
     patrols: 0,
   };
   try {
@@ -36,7 +38,8 @@ export function load(): Save {
     if (!o || typeof o !== 'object') return s;
     if (LEVELS.includes(o.level)) s.level = o.level;
     if (typeof o.volume === 'number' && o.volume >= 0 && o.volume <= 1) s.volume = o.volume;
-    for (const k of ['muted', 'calm', 'noflash', 'big', 'hints', 'quick'] as const) if (typeof o[k] === 'boolean') s[k] = o[k];
+    for (const k of ['muted', 'calm', 'noflash', 'big', 'hints', 'quick', 'skipped'] as const)
+      if (typeof o[k] === 'boolean') s[k] = o[k];
     if (Number.isFinite(o.patrols) && o.patrols >= 0) s.patrols = Math.floor(o.patrols);
     if (o.won && typeof o.won === 'object')
       for (const [id, w] of Object.entries(o.won as Record<string, Record<string, unknown>>)) {

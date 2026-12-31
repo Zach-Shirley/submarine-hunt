@@ -59,6 +59,11 @@ export class Coach {
     this.tipShow = show;
     this.tipT = now + 11;
   }
+  /** The player has done what a tip asks for, so it can go. */
+  hush(id: string) {
+    this.tips.add(id);
+    if (this.tipShow === id) this.tipT = 0;
+  }
   private fired = 0;
   private shotT = 0;
   update(w: World, now: number) {
