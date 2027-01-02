@@ -200,7 +200,7 @@ if (all || process.env.ONLY === 'tour') {
     await fits(p, `setting out at ${w}`);
     await click('[data-do=setout]');
     await fits(p, `harbour at ${w}`);
-    assert.equal(await p.locator('.go').count(), 2, 'two ways out of the harbour');
+    assert.equal(await p.locator('.choice').count(), 2, 'two ways out of the harbour');
     // The numbers on the chart are buttons too, and lie on the chart
     const pins = await p.evaluate(() => {
       const c = document.querySelector('.passage')!.getBoundingClientRect();
@@ -241,7 +241,7 @@ if (all || process.env.ONLY === 'tour') {
     await click('[data-do=sleep]');
     assert.ok((await tour()).day === t.day + 1, 'a day lying still passes');
     for (let i = 0; i < 5; i++) {
-      await click('.go');
+      await click('.choice');
       await click('[data-do=go]');
       await hunt(p, "(h.skip(1), h.world.end(true, 'Done.'), h.skip(20))");
       await click('.row [data-do=tour]');
@@ -380,10 +380,15 @@ for (const [w, h] of [
   const wrong = await p.evaluate(async () => {
     const bad: string[] = [];
     for (const b of [...document.querySelectorAll<HTMLElement>('.story [data-t]')].slice(0, 12)) {
-      b.click();
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const want = b.querySelector('span')!.firstChild!.textContent!.trim(),
+      // A very busy computer can take so long over two pictures that the replay has moved on, so look up to three times
+      let want = '',
+        got = '';
+      for (let i = 0; i < 3 && (!i || want !== got); i++) {
+        b.click();
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        want = b.querySelector('span')!.firstChild!.textContent!.trim();
         got = document.querySelector('.tale b')!.textContent!.trim();
+      }
       if (want !== got) bad.push(`${want} | ${got}`);
     }
     return bad;

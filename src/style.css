@@ -473,10 +473,10 @@ kbd {
 .tour header p {
   color: var(--dim);
 }
-.room {
+.desk {
   display: grid;
   grid-template: auto 1fr / minmax(0, 1.7fr) minmax(320px, 1fr);
-  grid-template-areas: 'map side' 'next side';
+  grid-template-areas: 'map side' 'ways side';
   gap: 16px 24px;
   max-width: 1380px;
   margin: 0 auto;
@@ -510,15 +510,15 @@ kbd {
 .pin:hover {
   background: none;
 }
-.next {
-  grid-area: next;
+.ways {
+  grid-area: ways;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
   align-self: start;
 }
-.go {
+.choice {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -528,7 +528,7 @@ kbd {
   background: linear-gradient(#211614, #171010);
   font-weight: 500;
 }
-.go .n {
+.choice .n {
   position: absolute;
   right: 12px;
   top: 10px;
@@ -541,29 +541,29 @@ kbd {
   color: var(--dim);
   font-weight: 700;
 }
-.go > b {
+.choice > b {
   font:
     600 1.42em/1.1 Spectral,
     serif;
   padding-right: 32px;
 }
-.go .wat {
+.choice .wat {
   color: #b9d3d6;
   flex: 1;
 }
-.go .gain {
+.choice .gain {
   font-weight: 600;
 }
-.go .warn {
+.choice .warn {
   color: #f5bd6c;
   font-weight: 700;
 }
-.go.hot,
-.go:hover {
+.choice.hot,
+.choice:hover {
   border-color: #d9523f;
   background: linear-gradient(#35201b, #211412);
 }
-.go.hot .n {
+.choice.hot .n {
   background: var(--red);
   border-color: #e2604c;
   color: #fff2e2;
@@ -598,7 +598,7 @@ kbd {
     sans-serif;
   color: #f0c9a0;
 }
-.talk {
+.chat {
   display: grid;
   gap: 13px;
 }
@@ -786,15 +786,15 @@ button.quiet {
   color: #f0c9a0;
 }
 @media (max-width: 1100px) and (orientation: portrait), (max-width: 760px) {
-  .room {
+  .desk {
     grid-template: auto / minmax(0, 1fr);
-    grid-template-areas: 'map' 'next' 'side';
+    grid-template-areas: 'map' 'ways' 'side';
   }
   .passage {
     height: 236px;
     margin: 0 -8px;
   }
-  .next {
+  .ways {
     grid-auto-flow: row;
     gap: 9px;
   }
@@ -824,14 +824,14 @@ button.quiet {
   .tour header h2 {
     font-size: 1.8em;
   }
-  .room {
+  .desk {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     gap: 12px 16px;
   }
   .passage {
     height: 210px;
   }
-  .next {
+  .ways {
     grid-auto-flow: row;
     gap: 8px;
   }
