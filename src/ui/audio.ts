@@ -164,7 +164,11 @@ export class Audio {
     set(this.bed.gain, (0.17 + y.depth * 0.0006) * (1 - dread * 0.55), 0.5);
     set(this.own.gain, y.v < 0.5 ? 0 : (0.05 + y.v * 0.022) * (0.75 + 0.25 * Math.sin(this.phase)), 0.05);
     set(this.ownF.frequency, 120 + y.v * 34);
-    set(this.sea.gain, view === 'scope' ? 0.03 + 0.05 * (w.plan.sea.rain ?? 0) : Math.max((w.plan.sea.rain ?? 0) * 0.008, w.squall * 0.05), 0.3);
+    set(
+      this.sea.gain,
+      view === 'scope' ? 0.03 + 0.05 * (w.plan.sea.rain ?? 0) : Math.max((w.plan.sea.rain ?? 0) * 0.008, w.squall * 0.05),
+      0.3,
+    );
     const near = [...w.contacts.values()]
       .filter((c) => w.t - c.last < 2.5 && RATE[c.kind])
       .sort((a, b) => b.q - a.q)
@@ -181,7 +185,10 @@ export class Audio {
       p.phase += real * beat * clamp(b.v / 5, 0.35, 2.6) * Math.PI * 2;
       const s = Math.sin(p.phase),
         // One bent blade: every third beat of the Kestrel is missing
-        blade = b.rival && Math.floor(p.phase / (Math.PI * 2)) % 3 === 2 ? 0.05 : Math.max(0, s) ** 2.2 * (0.8 + 0.2 * Math.sin(p.phase / 3)),
+        blade =
+          b.rival && Math.floor(p.phase / (Math.PI * 2)) % 3 === 2
+            ? 0.05
+            : Math.max(0, s) ** 2.2 * (0.8 + 0.2 * Math.sin(p.phase / 3)),
         l = clamp(c.q / 34, 0.05, 1) ** 1.3;
       set(p.f.frequency, tone * (0.8 + l * 0.7), 0.1);
       set(p.g.gain, l * 0.11 * (0.25 + blade), 0.018);

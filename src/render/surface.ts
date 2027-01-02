@@ -160,6 +160,10 @@ export class Surface {
     );
     this.scene.fog = new THREE.FogExp2('#0a1017', 0.0002);
   }
+  /** Above the water there is no dancing light on the hulls. */
+  dry(mats: Record<string, THREE.Material>) {
+    mats.paint.userData.light.uCaus.value = 0;
+  }
   setWorld(w: World) {
     for (const s of this.shown.values()) this.drop(s);
     this.shown.clear();

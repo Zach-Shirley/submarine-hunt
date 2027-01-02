@@ -11,14 +11,22 @@ export interface Model {
   /** Where smoke leaves. */ smoke: [number, number, number][];
 }
 export function hullMaterials(tex: THREE.Texture): Record<string, THREE.Material> {
-  const wear = (m: THREE.MeshStandardMaterial) => {
+  const light = { uCaus: { value: 0 }, uSeaT: { value: 0 } },
+    wear = (m: THREE.MeshStandardMaterial) => {
       m.onBeforeCompile = (s) => {
         s.uniforms.uWear = { value: tex };
+        Object.assign(s.uniforms, light);
         s.vertexShader = s.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec3 vON;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position; vON = normal;');
+          .replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec3 vON; varying vec3 vWp;')
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvO = position; vON = normal; vWp = (modelMatrix * vec4(position, 1.0)).xyz;',
+          );
         s.fragmentShader = s.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec3 vON; uniform sampler2D uWear;')
+          .replace(
+            '#include <common>',
+            '#include <common>\nvarying vec3 vO; varying vec3 vON; varying vec3 vWp; uniform sampler2D uWear; uniform float uCaus, uSeaT;',
+          )
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
@@ -29,7 +37,10 @@ export function hullMaterials(tex: THREE.Texture): Record<string, THREE.Material
             diffuseColor.rgb *= 0.86 + 0.28 * w1.r; diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.485, 0.5, max(pl.x, pl.y)) * step(an.y, 0.7);
             float rust = smoothstep(0.56, 0.74, w2.g * 0.62 + w1.b * 0.42) * step(an.y, 0.75);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.07, 0.036), rust * 0.34);
-            float salt = smoothstep(1.7, 0.2, abs(vO.y - 0.4)) * smoothstep(0.4, 0.62, w1.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.4), salt * 0.12);`,
+            float salt = smoothstep(1.7, 0.2, abs(vO.y - 0.4)) * smoothstep(0.4, 0.62, w1.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.4), salt * 0.12);
+            // Moonlight, broken up by the waves, running over the hull
+            vec2 cp = vWp.xz + vWp.y * 0.3; float ca = pow(1.0 - abs(texture2D(uWear, cp / 27.0 + uSeaT * 0.016).r + texture2D(uWear, cp / 19.0 - uSeaT * 0.02).g - 1.0) * 1.8, 6.0);
+            diffuseColor.rgb *= 1.0 + max(ca, 0.0) * uCaus * smoothstep(-0.1, 0.7, vON.y);`,
           );
       };
       return m;
@@ -40,6 +51,7 @@ export function hullMaterials(tex: THREE.Texture): Record<string, THREE.Material
     steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.85 }),
     glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   for (const m of [paint, steel, glow]) m.userData.shared = true;
+  paint.userData.light = light;
   return { paint, steel, glow };
 }
 interface Lines {

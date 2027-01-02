@@ -13,7 +13,22 @@ import { FAST, LONG, Skip, unsafe } from './sim/skip.ts';
 import { LEVELS, type Event, type LevelId, type Mission } from './sim/types.ts';
 import { CREW, SPEAKER, WATER_LINES, level as grade, ravn, skill, talk, type CrewId, type Said } from './sim/crew.ts';
 import { tricks } from './sim/rival.ts';
-import { KINDS, LEGS, WATERS, fit, leg, meets, newTour, places, rank, rest as restDay, settle, tons, worn, type Place } from './sim/tour.ts';
+import {
+  KINDS,
+  LEGS,
+  WATERS,
+  fit,
+  leg,
+  meets,
+  newTour,
+  places,
+  rank,
+  rest as restDay,
+  settle,
+  tons,
+  worn,
+  type Place,
+} from './sim/tour.ts';
 import { DT, NAMES, SCOPE, World, far } from './sim/world.ts';
 import { moments, verdict, type Moment } from './ui/after.ts';
 import { Audio } from './ui/audio.ts';
@@ -328,7 +343,7 @@ const line = (q: Said) =>
   kestrel = () => {
     const t = save.tour!,
       l = t.met || t.leg ? tricks(t.habits) : [];
-    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? 'Right behind you. It will be at the next stop.${places(t).some((p) => p.kind === 'supply') ? ' Only the supply boat is safe.' : ''}' : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'It knows where you are going. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
+    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? `Right behind you. It will be at the next stop.${places(t).some((p) => p.kind === 'supply') ? ' Only the supply boat is safe.' : ''}` : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'It knows where you are going. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
   };
 /** On the briefing page: who else is coming. */
 function waiting() {
@@ -344,7 +359,16 @@ function tourPage() {
     show(
       'tour',
       `<div class="setout"><div class="txt"><h2>The long patrol</h2><p>Six stops, from our harbour to the one where we are wanted. You choose the way. Damage, torpedoes and tired eyes come with you.</p><p>Behind you is the Kestrel. Its captain learns how you hide and how you run, so do not do the same thing twice.</p>${levelPick()}<p class="note">It takes about an hour, and is saved at every stop. ${save.level === 'hard' ? 'On Hard, losing the boat ends the patrol.' : 'If the boat is lost, you try that stop again.'}${save.homes ? ` You have come home ${save.homes === 1 ? 'once' : `${save.homes} times`}. Most sunk: ${save.best.toLocaleString('en')} tons.` : ''}</p><div class="row"><button class="main" data-do="setout">Set out</button><button data-do="title">Back</button></div></div>
-      <div class="crew">${save.tour === null ? newTour(1, 'easy').crew.map((c) => `<div class="mate">${face(c.id)}<div><b>${CREW[c.id].full}</b><span>${CREW[c.id].job}</span><p>${CREW[c.id].skill[0]}</p></div></div>`).join('') : ''}</div></div>`,
+      <div class="crew">${
+        save.tour === null
+          ? newTour(1, 'easy')
+              .crew.map(
+                (c) =>
+                  `<div class="mate">${face(c.id)}<div><b>${CREW[c.id].full}</b><span>${CREW[c.id].job}</span><p>${CREW[c.id].skill[0]}</p></div></div>`,
+              )
+              .join('')
+          : ''
+      }</div></div>`,
       'start',
     );
     return;
@@ -419,6 +443,7 @@ function attract() {
   stage.setWorld(w);
   stage.deep.dist = 74;
   stage.deep.pitch = 0.02;
+  stage.deep.life.call(0.5);
 }
 function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   mission = m;
@@ -451,6 +476,8 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   stage.deep.yaw = w.you.h + 2.3;
   stage.deep.pitch = 0.12;
   stage.deep.dist = 78;
+  stage.deep.life.call(0.8);
+  stage.deep.soft = save.noflash;
   $('.log').innerHTML = '';
   lines = [];
   dread = 0;
@@ -467,10 +494,12 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
       'depth',
     );
   refresh();
+  resizeSoon(); // the controls have their words now, and may have grown
   if (t && place) {
     const q = WATER_LINES[place.water];
     later = [{ at: now + 5, ...q }];
-    if (meets(t, place.kind)) later.push({ at: now + 14, who: 'ravn', text: ravn(t.met, place.kind === 'gate', w.tricks, t.burned) });
+    if (meets(t, place.kind))
+      later.push({ at: now + 14, who: 'ravn', text: ravn(t.met, place.kind === 'gate', w.tricks, t.burned) });
   } else later = [];
 }
 /** Lines that wait for a quiet moment. */

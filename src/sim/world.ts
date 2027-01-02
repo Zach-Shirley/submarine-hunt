@@ -4,7 +4,22 @@ import { TAU, bearing, clamp, clock, gauss, lerp, rng, wind, wrap, type Rng } fr
 import { Mind } from './mind.ts';
 import { Watch, tricks, type Trick } from './rival.ts';
 import { Sea } from './sea.ts';
-import { BLAST, ECHO, LAUNCH, PING, VOICES, blur, echoOdds, echoReach, excess, fade, loud, mix, reach, type Voice } from './sound.ts';
+import {
+  BLAST,
+  ECHO,
+  LAUNCH,
+  PING,
+  VOICES,
+  blur,
+  echoOdds,
+  echoReach,
+  excess,
+  fade,
+  loud,
+  mix,
+  reach,
+  type Voice,
+} from './sound.ts';
 import {
   LEVELS,
   PLAIN,
@@ -549,7 +564,16 @@ export class World {
   /** The engineer patches the hull while nobody is hunting you. */
   private patch(dt: number) {
     const y = this.you;
-    if (!this.fit.mend || y.hull >= 100 || this.gear > 1 || this.mended > 15 || this.charges.length || this.fleet.belief || y.sunk) return;
+    if (
+      !this.fit.mend ||
+      y.hull >= 100 ||
+      this.gear > 1 ||
+      this.mended > 15 ||
+      this.charges.length ||
+      this.fleet.belief ||
+      y.sunk
+    )
+      return;
     const n = (this.fit.mend / 60) * dt;
     this.mended += n;
     y.hull = Math.min(100, y.hull + n);
@@ -715,8 +739,7 @@ export class World {
           if (!c.known && c.heard > this.fit.names) {
             this.name(c);
             if (b.rival) this.say('rival', `I know that propeller. It is the Kestrel, ${wind(m)}.`, { id: b.id, b: m });
-            else
-            this.say('classed', `That sound is a ${NAMES[b.kind].toLowerCase()}, ${wind(m)}.`, { id: b.id, b: m });
+            else this.say('classed', `That sound is a ${NAMES[b.kind].toLowerCase()}, ${wind(m)}.`, { id: b.id, b: m });
           }
         } else if (c && !c.lost && this.t - c.last > 25) {
           c.lost = true;
@@ -873,8 +896,7 @@ export class World {
       const fresh = m.find(this.t, fx, fz, sd, y.depth, 16);
       // What they write down is the echo, with its error, not the truth
       this.watch.found(this.t, fx, fz, m.depth, this.sea.layerAt(fx, fz));
-      if (fresh)
-        this.told(m, 'fixed', b, 'found you with a ping', d);
+      if (fresh) this.told(m, 'fixed', b, 'found you with a ping', d);
       return;
     }
     if (d < under * 0.9) this.say('info', 'The ping missed you. Their sonar cannot look straight down.');
@@ -1282,7 +1304,12 @@ export class World {
     }
     b.sunk = this.t;
     b.wantV = 0;
-    this.say('sunk', `Hit! ${b.rival ? 'The Kestrel' : b.name === NAMES[b.kind] ? n : b.name} is sinking.`, { x: b.x, z: b.z, id: b.id, size: 1 });
+    this.say('sunk', `Hit! ${b.rival ? 'The Kestrel' : b.name === NAMES[b.kind] ? n : b.name} is sinking.`, {
+      x: b.x,
+      z: b.z,
+      id: b.id,
+      size: 1,
+    });
   }
   private blast(x: number, z: number, depth: number, size: number) {
     this.roar = Math.max(this.roar, 26 * size);
@@ -1365,7 +1392,14 @@ export class World {
             this.contacts.delete(raft.id);
             this.saved++;
             this.holding = 0;
-            this.say('goal', g.supply ? 'Everything is aboard.' : this.saved < g.need ? 'They are aboard. One more raft to find.' : 'Everyone is aboard.');
+            this.say(
+              'goal',
+              g.supply
+                ? 'Everything is aboard.'
+                : this.saved < g.need
+                  ? 'They are aboard. One more raft to find.'
+                  : 'Everyone is aboard.',
+            );
           }
         } else this.holding = 0;
         ok = this.saved >= g.need;
@@ -1373,10 +1407,16 @@ export class World {
         const free = this.minds.every((m) => !m.belief) && !this.torps.some((k) => !k.mine);
         const clear = this.boats.every(
           (b) =>
-            !this.alive(b) || b.retired || !b.foe || (b.kind !== 'escort' && b.kind !== 'hunter') || Math.hypot(b.x - y.x, b.z - y.z) > 2300,
+            !this.alive(b) ||
+            b.retired ||
+            !b.foe ||
+            (b.kind !== 'escort' && b.kind !== 'hunter') ||
+            Math.hypot(b.x - y.x, b.z - y.z) > 2300,
         );
         this.slipped = free || clear || this.slipped >= 99 ? this.slipped + dt : 0;
-        ok = this.slipped >= 12 || !this.boats.some((b) => this.alive(b) && !b.retired && (b.kind === 'escort' || b.kind === 'hunter'));
+        ok =
+          this.slipped >= 12 ||
+          !this.boats.some((b) => this.alive(b) && !b.retired && (b.kind === 'escort' || b.kind === 'hunter'));
       }
       if (ok) {
         this.done[i] = true;

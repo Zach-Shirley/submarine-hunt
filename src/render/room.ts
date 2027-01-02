@@ -80,8 +80,10 @@ export class Room {
   private tubes: THREE.MeshStandardMaterial[] = [];
   private screen: THREE.CanvasTexture;
   private sc: CanvasRenderingContext2D;
-  private glow = new THREE.PointLight('#38d6c4', 1.6, 2.6, 1.7);
+  private glow = new THREE.PointLight('#46e6d0', 3.4, 3.4, 1.6);
   private helm: THREE.Object3D[] = [];
+  private warms: { l: THREE.PointLight; k: number }[] = [];
+  private beams: THREE.ShaderMaterial[] = [];
   private crew: { g: THREE.Object3D; k: number; y: number }[] = [];
   /** 0 to 1: how hunted the crew feels. */ dread = 0;
   private dust!: THREE.Points;
@@ -97,7 +99,7 @@ export class Room {
   private mats: Record<string, THREE.Material>;
   constructor(tex: THREE.Texture, r: THREE.WebGLRenderer) {
     this.scene.background = new THREE.Color('#030202');
-    this.scene.fog = new THREE.FogExp2('#0a0302', 0.055);
+    this.scene.fog = new THREE.FogExp2('#160b09', 0.05);
     // A few soft boxes of light, so metal has something to reflect
     const env = new THREE.Scene(),
       put = (c: string, k: number, p: V3, s: V3) => {
@@ -112,7 +114,7 @@ export class Room {
     put('#ff2a14', 7, [0, 4, -5], [1.4, 0.3, 1.4]);
     put('#ff2a14', 7, [0, 4, 4], [1.4, 0.3, 1.4]);
     put('#ffb873', 9, [0.4, 3.4, 0], [0.8, 0.2, 0.8]);
-    put('#2ac8b6', 2.2, [5, 0, -1], [0.2, 1, 1]);
+    put('#2ac8b6', 4.5, [5, 0, -1], [0.2, 1, 1]);
     put('#30201a', 1, [0, -4, 0], [9, 0.2, 9]);
     const pm = new THREE.PMREMGenerator(r);
     this.scene.environment = pm.fromScene(env, 0.03).texture;
@@ -231,11 +233,82 @@ export class Room {
     this.scene.add(b, l);
     this.reds.push({ l, m, k });
   }
+  private warm(c: string, k: number, far: number, at: V3) {
+    const l = new THREE.PointLight(c, k, far, 1.6);
+    l.position.set(...at);
+    this.scene.add(l);
+    this.warms.push({ l, k });
+  }
+  /** Light hanging in the damp air: under the table lamp, from the next room, and at the sound screen. */
+  private air() {
+    const mat = (c: string, k: number) =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uC: { value: new THREE.Color(c) }, uK: { value: k } },
+        vertexShader:
+          'varying vec2 vU; varying vec3 vN, vV; void main() { vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vV = -normalize(p.xyz); vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * p; }',
+        fragmentShader:
+          'varying vec2 vU; varying vec3 vN, vV; uniform vec3 uC; uniform float uK; void main() { float e = pow(abs(dot(vN, vV)), 1.6); gl_FragColor = vec4(uC * uK * e * vU.y * vU.y, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      });
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 1.15, 1.45, 40, 1, true), mat('#ffb878', 0.2));
+    cone.position.y = -1.55;
+    this.hang.add(cone);
+    // From the doorway towards us, spreading along the floor
+    const g = new THREE.CylinderGeometry(0.42, 1.25, 2.6, 36, 1, true);
+    g.rotateX(-Math.PI / 2);
+    g.scale(1, 1.5, 1);
+    const door = new THREE.Mesh(g, mat('#ffc48a', 0.13));
+    door.position.set(0, 1, -3.1);
+    this.scene.add(door);
+    this.beams.push(cone.material as THREE.ShaderMaterial, door.material as THREE.ShaderMaterial);
+  }
+  /** Things people have put up: a clock, a chart, a postcard, mugs on hooks, a coat. */
+  private pinned() {
+    const k = new Kit(),
+      z = -4.27;
+    k.add('metal', new THREE.CylinderGeometry(0.15, 0.15, 0.05, 32), '#a18c58', {
+      at: [0.98, 2.02, z],
+      turn: [Math.PI / 2, 0, 0],
+    });
+    k.add('paint', new THREE.CylinderGeometry(0.128, 0.128, 0.06, 32), '#d9cfb4', {
+      at: [0.98, 2.02, z],
+      turn: [Math.PI / 2, 0, 0],
+    });
+    k.rod('paint', [0.98, 2.02, z + 0.035], [0.98, 2.12, z + 0.035], 0.005, '#1a1411', 5);
+    k.rod('paint', [0.98, 2.02, z + 0.035], [1.04, 1.98, z + 0.035], 0.007, '#1a1411', 5);
+    k.box('cloth', 0.62, 0.44, 0.006, '#b8a97c', { at: [-1.02, 2.28, z + 0.01], turn: [0, 0, 0.03] }, 0.002);
+    for (let i = 0; i < 5; i++)
+      k.rod(
+        'cloth',
+        [-1.28 + i * 0.1, 2.14 + (i % 2) * 0.1, z + 0.02],
+        [-1.18 + i * 0.1, 2.24 - (i % 2) * 0.06, z + 0.02],
+        0.004,
+        '#8b2418',
+        4,
+      );
+    k.box('cloth', 0.15, 0.1, 0.006, '#7fa3a0', { at: [-0.62, 1.98, z + 0.01], turn: [0, 0, -0.08] }, 0.002);
+    // Mugs on a rail above the sound desk, swinging a little in no wind at all
+    k.rod('metal', [1.62, 1.92, -2.0], [1.62, 1.92, -0.7], 0.008, '#8c7a4c', 6);
+    for (const [i, c] of ['#b9b2a0', '#8f2519', '#4e6f78', '#b9b2a0', '#a9853f'].entries()) {
+      k.add('paint', new THREE.CylinderGeometry(0.04, 0.036, 0.085, 16), c, {
+        at: [1.6, 1.85, -1.9 + i * 0.27],
+        turn: [0.35, 0, 0.3],
+      });
+      k.add('paint', new THREE.TorusGeometry(0.026, 0.006, 6, 14), c, { at: [1.6, 1.9, -1.9 + i * 0.27] });
+    }
+    // An oilskin on its hook
+    k.add('cloth', new THREE.CylinderGeometry(0.05, 0.17, 0.72, 14), '#a8802c', { at: [-1.62, 1.1, -3.75], size: [1, 1, 0.6] });
+    k.add('cloth', new THREE.SphereGeometry(0.09, 12, 9), '#8f6b22', { at: [-1.62, 1.48, -3.75], size: [1, 0.8, 0.7] });
+    this.addKit(k);
+  }
   private shell() {
     const k = new Kit(),
       R = 2.3,
       C = 1.28,
-      wall = '#7d7f73';
+      wall = '#8d9388';
     // Hull plating, ribs, stringers
     const g = new THREE.CylinderGeometry(R, R, 9, 48, 1, true);
     g.rotateX(Math.PI / 2);
@@ -326,7 +399,7 @@ export class Room {
     const hole = new THREE.Path();
     hole.absellipse(0, 1.02, 0.45, 0.8, 0, Math.PI * 2, true);
     s.holes.push(hole);
-    k.add('paint', new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false, curveSegments: 48 }), '#74766a', {
+    k.add('paint', new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false, curveSegments: 48 }), '#86917f', {
       at: [0, 0, -4.4],
     });
     k.add('metal', new THREE.TorusGeometry(1, 0.075, 8, 48), '#5a5850', { at: [0, 1.02, -4.28], size: [0.46, 0.81, 0.7] });
@@ -384,10 +457,30 @@ export class Room {
     });
     k.box('paint', 3, 3, 0.1, '#4c4e46', { at: [0, 1.2, -6.3] });
     this.addKit(k);
-    this.red(-0.62, 3.1, -3.1, 7);
-    this.red(0.86, 3.02, -0.6, 7);
-    this.red(-0.8, 3.02, 1.6, 6);
-    this.scene.add(new THREE.HemisphereLight('#5a1c14', '#0a0605', 0.7));
+    this.red(-0.62, 3.1, -3.1, 3.6);
+    this.red(0.86, 3.02, -0.6, 3.2);
+    // Each person has a light of their own: amber over the dials, white from the next room, green at the sound screen
+    this.warm('#ffb35e', 3.6, 4.2, [-1.28, 1.98, -1.7]);
+    this.warm('#ffd9a8', 6.5, 5.5, [0.1, 1.75, -5.0]);
+    // The lamp over the dials: a long brass shade
+    const s2 = new Kit();
+    s2.add('metal', new THREE.CylinderGeometry(0.07, 0.07, 1.5, 18, 1, true, 0, Math.PI), '#a18c58', {
+      at: [-1.46, 2.06, -1.9],
+      turn: [Math.PI / 2, -0.9, 0],
+    });
+    for (const z of [-2.55, -1.25]) s2.rod('metal', [-1.46, 2.1, z], [-1.66, 2.34, z], 0.011, '#8c7a4c', 7);
+    this.addKit(s2).traverse((o) => (o.castShadow = false));
+    for (const [w, h, d, x, y, z, c] of [
+      [0.05, 0.03, 1.36, -1.45, 2.05, -1.9, [3, 1.9, 0.9]],
+      [0.5, 0.05, 0.16, 0.15, 2.3, -5.3, [3.2, 2.5, 1.7]],
+    ] as [number, number, number, number, number, number, V3][]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) }));
+      m.position.set(x, y, z);
+      this.scene.add(m);
+    }
+    this.scene.add(new THREE.HemisphereLight('#6a3a2c', '#0c0a0b', 0.62));
+    this.air();
+    this.pinned();
   }
   private dial(
     x: number,
@@ -499,7 +592,7 @@ export class Room {
           [-0.13, 0.62, 0.52],
           [0.13, 0.62, 0.52],
         ],
-        z < -2 ? '#232a35' : '#3a3026',
+        z < -2 ? '#33445a' : '#5c4a36',
         z < -2,
       );
     }
@@ -571,7 +664,7 @@ export class Room {
         [-0.16, 0.5, 0.48],
         [0.15, 0.42, 0.5],
       ],
-      '#2b3428',
+      '#41523e',
       false,
       true,
     );
@@ -604,14 +697,14 @@ export class Room {
     for (let y = 0.3; y < 3.3; y += 0.29) w.rod('metal', [0.35, y, -3.35], [0.69, y, -3.35], 0.013, '#9b9686', 7);
     this.addKit(w);
     this.person(
-      [-0.32, 0, -2.75],
-      0.35,
+      [-0.36, 0, -2.75],
+      -1.05,
       'stand',
       [
         [-0.14, 0.98, 0.18],
         [0.24, 1.12, 0.34],
       ],
-      '#1c222c',
+      '#2c3a4c',
       true,
     );
   }
@@ -715,9 +808,6 @@ export class Room {
     this.lamp.shadow.camera.near = 0.1;
     this.hang.position.set(0.12, 3.05, 0.42);
     this.scene.add(this.hang);
-    const soft = new THREE.PointLight('#ffb468', 0.5, 3, 1.4);
-    soft.position.set(0.12, 1.25, 0.45);
-    this.scene.add(soft);
   }
   /** One of the crew. Hands are given as [right, up, forward] from the hips or feet. */
   private person(at: V3, ry: number, pose: 'sit' | 'stand', hands: V3[], coat: string, cap: boolean, phones = false) {
@@ -872,9 +962,13 @@ export class Room {
     const low = y.hull < 45 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.86 ? 0.45 : 1,
       flick = (this.dark > 0 ? (Math.sin(t * 47) > 0 ? 0.25 : 0.8) : 1) * low;
     for (const r of this.reds) {
-      r.l.intensity = r.k * flick * (1 - this.dread * 0.42);
+      r.l.intensity = r.k * flick * (1 + this.dread * 0.5);
       r.m.emissiveIntensity = 3.4 * flick;
     }
+    // Hunted, they put the white lamps out and only the red ones and the screen stay
+    const quiet = 1 - this.dread * 0.72;
+    for (const q of this.warms) q.l.intensity = q.k * flick * quiet;
+    for (const [i, m] of this.beams.entries()) m.uniforms.uK.value = (i ? 0.13 * quiet : 0.2 * (1 - this.dread * 0.25)) * flick;
     this.lamp.intensity = 13 * flick * (1 - this.dread * 0.25);
     // Hunted, they hold their breath and look up. A near miss throws them about
     const hit = calm ? 0 : this.shake * this.shake * 0.1;
@@ -905,7 +999,7 @@ export class Room {
       (tall ? 1.72 : 1.66) + Math.sin(t * 0.33) * 0.01 + Math.sin(t * 51) * s,
       1.66,
     );
-    c.lookAt(0.02, tall ? 1.18 : 1.24, -2.2);
+    c.lookAt(0.02, tall ? 1.34 : 1.33, -2.2);
     c.rotateZ(this.roll + Math.sin(t * 39) * s);
     c.rotateX(this.pitch * 0.5);
     c.aspect = aspect;

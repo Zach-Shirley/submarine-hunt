@@ -24,8 +24,18 @@ export const KINDS: Record<PlaceKind, { name: string; does: string; gain: string
   convoy: { name: 'Convoy', does: 'Four cargo ships under guard. Sink two.', gain: 'Many tons', risk: 2 },
   prize: { name: 'Tanker', does: 'One big tanker and two warships. Sink it.', gain: 'The most tons', risk: 3 },
   duel: { name: 'Submarine', does: 'Another boat, hunting you. Sink it.', gain: 'The Kestrel loses a day', risk: 3 },
-  rafts: { name: 'Life raft', does: 'People in the water, and a warship near. Bring them aboard.', gain: 'The crew takes heart', risk: 2 },
-  supply: { name: 'Supply boat', does: 'Meet it, come up, and lie still beside it.', gain: '4 torpedoes, 2 decoys, repairs, and no Kestrel', risk: 1 },
+  rafts: {
+    name: 'Life raft',
+    does: 'People in the water, and a warship near. Bring them aboard.',
+    gain: 'The crew takes heart',
+    risk: 2,
+  },
+  supply: {
+    name: 'Supply boat',
+    does: 'Meet it, come up, and lie still beside it.',
+    gain: '4 torpedoes, 2 decoys, repairs, and no Kestrel',
+    risk: 1,
+  },
   strait: { name: 'Narrows', does: 'Slip past the guards to the far side.', gain: 'The Kestrel loses a day', risk: 2 },
   gate: { name: 'The way home', does: 'The Kestrel is waiting. Get past it, or sink it.', gain: 'Home', risk: 3 },
 };
@@ -99,7 +109,9 @@ export function places(t: Tour): Place[] {
     x = 0.07 + (L + 1) * 0.138;
   r();
   if (L >= LEGS - 1) return [{ kind: 'gate', water: pick(['line', 'slope', 'squalls']), x: HOME.x - 0.055, y: HOME.y + 0.06 }];
-  const war = pick<PlaceKind>(L === 0 ? ['traders'] : L === 1 ? ['traders', 'convoy'] : L === 2 ? ['convoy', 'prize'] : ['convoy', 'prize', 'duel']),
+  const war = pick<PlaceKind>(
+      L === 0 ? ['traders'] : L === 1 ? ['traders', 'convoy'] : L === 2 ? ['convoy', 'prize'] : ['convoy', 'prize', 'duel'],
+    ),
     other = pick<PlaceKind>(L === 0 ? ['strait'] : L % 2 ? ['rafts', 'strait'] : ['strait', 'rafts']),
     kinds: PlaceKind[] = L === 0 ? [war, other] : [war, other, 'supply'];
   // Late in the patrol, sometimes two targets and no supply boat, unless you need it
@@ -322,7 +334,8 @@ export function leg(t: Tour, p: Place): Mission {
       name: 'The Kestrel',
       ...(p.kind === 'rafts' ? spot(2100, -1900) : spot(1700, -1300)),
       v: 6.5,
-      route: p.kind === 'rafts' ? [at(900, -900), at(-1200, -1300), at(1200, -1500)] : [at(300, -200), at(-900, -500), at(800, -900)],
+      route:
+        p.kind === 'rafts' ? [at(900, -900), at(-1200, -1300), at(1200, -1500)] : [at(300, -200), at(-900, -500), at(800, -900)],
       loop: true,
       pings: 60,
       rival: true,
@@ -355,7 +368,11 @@ export function leg(t: Tour, p: Place): Mission {
     }
     m.tip = 'Stay below 55 metres. The deepest ridges hang down about 40.';
   }
-  m.report = { ...look, r: near, text: p.kind === 'supply' ? 'Supply boat' : p.kind === 'rafts' ? 'Whistles heard' : 'Last seen' };
+  m.report = {
+    ...look,
+    r: near,
+    text: p.kind === 'supply' ? 'Supply boat' : p.kind === 'rafts' ? 'Whistles heard' : 'Last seen',
+  };
   m.you.h = Math.atan2(look.x - m.you.x, m.you.z - look.z);
   return m;
 }
@@ -419,7 +436,8 @@ export function settle(t: Tour, p: Place, w: World): string[] {
     if (c.hurt || n <= 0) return;
     const was = level(c);
     c.xp = Math.round((c.xp + n) * 10) / 10;
-    if (level(c) > was) lines.push(`${CREW[c.id].name} got better: ${CREW[c.id].skill[level(c) - 1].replace(/^\w/, (q) => q.toLowerCase())}`);
+    if (level(c) > was)
+      lines.push(`${CREW[c.id].name} got better: ${CREW[c.id].skill[level(c) - 1].replace(/^\w/, (q) => q.toLowerCase())}`);
   };
   for (const c of t.crew) if (c.hurt && --c.hurt === 0) lines.push(`${CREW[c.id].name} is back at work.`);
   grow('sound', Math.min(2, w.events.filter((e) => e.kind === 'classed' || e.kind === 'rival').length * 0.6));
@@ -463,7 +481,17 @@ export function settle(t: Tour, p: Place, w: World): string[] {
     lines.push('The Kestrel loses a day.');
   }
   t.lead = clamp(t.lead, 0, 4);
-  t.log.push({ kind: p.kind, water: p.water, x: p.x, y: p.y, won, tons: worth, sunk: sunk.length, hurt: Math.round(hurt), rival: came });
+  t.log.push({
+    kind: p.kind,
+    water: p.water,
+    x: p.x,
+    y: p.y,
+    won,
+    tons: worth,
+    sunk: sunk.length,
+    hurt: Math.round(hurt),
+    rival: came,
+  });
   t.leg++;
   if (p.kind === 'gate') {
     // The door stays shut until you are through it
@@ -496,16 +524,39 @@ export function checkTour(o: unknown): Tour | null {
   const t = o as Tour,
     n = (v: unknown, a: number, b: number) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
   if (!t || typeof t !== 'object' || t.v !== 1 || !(t.level in LEVELS)) return null;
-  if (!n(t.seed, 1, 1e6) || !n(t.leg, 0, LEGS) || !Number.isInteger(t.leg) || !n(t.day, 1, 999) || !n(t.hull, 1, 100)) return null;
-  if (!n(t.torps, 0, 20) || !n(t.decoys, 0, 20) || !n(t.tired, 0, 100) || !n(t.lead, -9, 9) || !n(t.met, 0, 99) || !n(t.tries, 0, 9999)) return null;
+  if (!n(t.seed, 1, 1e6) || !n(t.leg, 0, LEGS) || !Number.isInteger(t.leg) || !n(t.day, 1, 999) || !n(t.hull, 1, 100))
+    return null;
+  if (
+    !n(t.torps, 0, 20) ||
+    !n(t.decoys, 0, 20) ||
+    !n(t.tired, 0, 100) ||
+    !n(t.lead, -9, 9) ||
+    !n(t.met, 0, 99) ||
+    !n(t.tries, 0, 9999)
+  )
+    return null;
   if (!['sea', 'home', 'lost'].includes(t.state) || typeof t.burned !== 'boolean' || typeof t.sank !== 'boolean') return null;
-  if (!t.habits || Object.keys(noHabits()).some((k) => !n((t.habits as unknown as Record<string, unknown>)[k], 0, 999))) return null;
-  if (!Array.isArray(t.crew) || t.crew.length !== IDS.length || t.crew.some((c, i) => !c || c.id !== IDS[i] || !n(c.xp, 0, 999) || !n(c.hurt, 0, 9)))
+  if (!t.habits || Object.keys(noHabits()).some((k) => !n((t.habits as unknown as Record<string, unknown>)[k], 0, 999)))
+    return null;
+  if (
+    !Array.isArray(t.crew) ||
+    t.crew.length !== IDS.length ||
+    t.crew.some((c, i) => !c || c.id !== IDS[i] || !n(c.xp, 0, 999) || !n(c.hurt, 0, 9))
+  )
     return null;
   if (
     !Array.isArray(t.log) ||
     t.log.length > LEGS ||
-    t.log.some((s) => !s || !(s.kind in KINDS) || !(s.water in WATERS) || !n(s.x, 0, 1) || !n(s.y, 0, 1) || !n(s.tons, 0, 1e6) || !n(s.sunk, 0, 99))
+    t.log.some(
+      (s) =>
+        !s ||
+        !(s.kind in KINDS) ||
+        !(s.water in WATERS) ||
+        !n(s.x, 0, 1) ||
+        !n(s.y, 0, 1) ||
+        !n(s.tons, 0, 1e6) ||
+        !n(s.sunk, 0, 99),
+    )
   )
     return null;
   return t;

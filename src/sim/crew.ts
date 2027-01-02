@@ -12,7 +12,11 @@ export const CREW: Record<CrewId, { name: string; full: string; job: string; ski
     name: 'Ines',
     full: 'Ines Kallio',
     job: 'Listens',
-    skill: ['You hear ships from further away.', 'Hears further, and names sounds sooner.', 'Hears a ship before it knows it is a ship.'],
+    skill: [
+      'You hear ships from further away.',
+      'Hears further, and names sounds sooner.',
+      'Hears a ship before it knows it is a ship.',
+    ],
     grows: 'Gets better by naming sounds.',
   },
   torpedo: {
@@ -26,7 +30,11 @@ export const CREW: Record<CrewId, { name: string; full: string; job: string; ski
     name: 'Odalys',
     full: 'Odalys Brandt',
     job: 'Engines',
-    skill: ['Patches the hull while you go slowly.', 'Patches faster, and quiets a damaged boat.', 'Patches twice as fast. A damaged boat hardly rattles.'],
+    skill: [
+      'Patches the hull while you go slowly.',
+      'Patches faster, and quiets a damaged boat.',
+      'Patches twice as fast. A damaged boat hardly rattles.',
+    ],
     grows: 'Gets better by bringing a damaged boat through.',
   },
   helm: {
@@ -105,25 +113,31 @@ export function talk(o: {
   } else if (!l.won) say('torpedo', 'That one is theirs. We are still floating, and there is more sea.');
   else if (l.hurt > 30) say('engine', 'Whatever that was, please do not do it again. I am running out of patches.');
   else if (o.tired > 65) say('helm', 'I read the same dial three times just now. We could all use a night lying still.');
-  else if (o.torps <= 2 && l.kind !== 'supply') say('torpedo', `${o.torps ? `${o.torps} left` : 'None left'}. We should find the supply boat before we find trouble.`);
+  else if (o.torps <= 2 && l.kind !== 'supply')
+    say('torpedo', `${o.torps ? `${o.torps} left` : 'None left'}. We should find the supply boat before we find trouble.`);
   else if (o.hull < 55) say('engine', 'She rattles. A day on the bottom and I can quiet her down.');
   else if (l.kind === 'rafts') say('helm', 'One of them shook my hand and would not let go. I did not mind.');
   else if (l.kind === 'supply') say('torpedo', 'Fresh torpedoes, fresh bread. I know which I kissed first.');
   else if (l.kind === 'duel') say('sound', 'They sat there in the dark listening, just like me. I keep thinking about that.');
-  else if (l.kind === 'strait') say('helm', 'They passed right over. I could hear a pump running, and somebody dropping a spanner.');
+  else if (l.kind === 'strait')
+    say('helm', 'They passed right over. I could hear a pump running, and somebody dropping a spanner.');
   else if (l.sunk) say('sound', 'I heard boats being lowered. They got off in time. I checked.');
   else say('helm', 'On to the next one, then.');
   const ids = IDS.filter((i) => i !== out[0].who && !o.crew.find((c) => c.id === i)?.hurt),
     who = ids[(o.leg + o.seed) % ids.length] ?? 'sound',
     // The last stop ties each story up
     k = o.leg >= 5 ? 5 : o.leg % 5;
-  if (o.lead <= 0 && o.met > 0 && o.leg < 5) say(out[0].who === 'sound' ? 'helm' : 'sound', 'The bent blade again, far behind us. The Kestrel is close.');
+  if (o.lead <= 0 && o.met > 0 && o.leg < 5)
+    say(out[0].who === 'sound' ? 'helm' : 'sound', 'The bent blade again, far behind us. The Kestrel is close.');
   else say(who, TALES[who][k]);
   return out;
 }
 /** What Ravn signals when the two of you meet. */
 export function ravn(met: number, last: boolean, learned: Trick[], hit: boolean): string {
-  if (last) return hit ? 'You burned my bridge. I have had it painted. Come and see.' : 'This is the only door home, and I am standing in it.';
+  if (last)
+    return hit
+      ? 'You burned my bridge. I have had it painted. Come and see.'
+      : 'This is the only door home, and I am standing in it.';
   if (!met) return 'I am Ravn, of the Kestrel. I heard you leave harbour. You listen well. So do I.';
   const t = learned[0];
   if (t?.id === 'turn') return `You turned ${t.way > 0 ? 'right' : 'left'}. You always turn ${t.way > 0 ? 'right' : 'left'}.`;

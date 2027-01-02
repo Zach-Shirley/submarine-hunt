@@ -22,7 +22,8 @@ function sheet(seed: number, W: number, H: number) {
         y = j / h,
         u = i * k,
         v = j * k,
-        n = noise(u * 3.4, v * 3.4, seed + 1) * 0.6 + noise(u * 9, v * 9, seed + 2) * 0.28 + noise(u * 24, v * 24, seed + 3) * 0.12;
+        n =
+          noise(u * 3.4, v * 3.4, seed + 1) * 0.6 + noise(u * 9, v * 9, seed + 2) * 0.28 + noise(u * 24, v * 24, seed + 3) * 0.12;
       // Land behind the harbour in the south-west, and round home in the north-east
       const a = smooth(0.3, 0.02, Math.hypot(x - 0.0, (y - 0.95) * 0.62)),
         b = smooth(0.25, 0.02, Math.hypot(x - 1.01, (y - 0.17) * 0.7)),
@@ -233,7 +234,14 @@ export function passage(canvas: HTMLCanvasElement, t: Tour, W: number, H: number
     const right = x > W - 90;
     word(KINDS[p.kind].name, x + (right ? -18 : 18), y - (W > 560 ? 8 : 0), fs, '#1c1310', right ? 'right' : 'left');
     if (W > 560)
-      word(WATERS[p.water].name, x + (right ? -18 : 18), y + 9, fs * 0.84, meets(t, p.kind) ? '#1c1310' : '#2c3c44', right ? 'right' : 'left');
+      word(
+        WATERS[p.water].name,
+        x + (right ? -18 : 18),
+        y + 9,
+        fs * 0.84,
+        meets(t, p.kind) ? '#1c1310' : '#2c3c44',
+        right ? 'right' : 'left',
+      );
   });
   // The boat itself
   const x = X(at.x),

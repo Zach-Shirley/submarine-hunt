@@ -4,6 +4,7 @@ import { clamp, noise, rng, smooth } from '../sim/math.ts';
 import { SCOPE, TORP_V, type World } from '../sim/world.ts';
 import { makeMine, makeModel, makeTorpedo, type Model } from './hulls.ts';
 import { disposeAll } from './kit.ts';
+import { Life } from './life.ts';
 
 // Water is lighter towards the surface: the fog colour depends on which way you look
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth; varying float vFogUp;\n#endif';
@@ -21,6 +22,7 @@ interface Boom {
   t: number;
   size: number;
 }
+const UP = new THREE.Vector3(14, 90, 10);
 export class Deep {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(46, 1, 0.3, 900);
@@ -29,6 +31,11 @@ export class Deep {
   dist = 78;
   /** Follows this torpedo when it is not 0. */ follow = 0;
   shake = 0;
+  life = new Life();
+  /** No lightning. */ soft = false;
+  private bolt = 0;
+  private boltT = 5;
+  private glows: Bubbles;
   private mats: Record<string, THREE.Material>;
   private tex: THREE.Texture;
   private fog = new THREE.FogExp2('#04161c', 0.0095);
@@ -82,7 +89,7 @@ export class Deep {
         vertexShader:
           'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader:
-          'varying vec3 vD; uniform vec3 uFogC; void main() { vec3 d = normalize(vD); gl_FragColor = vec4(uFogC * (1.0 + 1.6 * max(d.y, 0.0) - 0.55 * max(-d.y, 0.0)), 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+          'varying vec3 vD; uniform vec3 uFogC; void main() { vec3 d = normalize(vD); float s = max(dot(d, normalize(vec3(0.3, 0.9, -0.28))), 0.0); gl_FragColor = vec4(uFogC * (1.0 + 1.6 * max(d.y, 0.0) - 0.55 * max(-d.y, 0.0) + 2.6 * pow(s, 5.0)), 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       }),
     );
     dome.frustumCulled = false;
@@ -188,11 +195,11 @@ export class Deep {
       ru: number[] = [],
       ri: number[] = [];
     void rays;
-    for (let i = 0; i < 16; i++) {
-      const x = (q() - 0.5) * 230,
-        z = (q() - 0.5) * 230,
+    for (let i = 0; i < 30; i++) {
+      const x = (q() - 0.5) * 250,
+        z = (q() - 0.5) * 250,
         a = q() * 3.14,
-        w = 5 + q() * 13,
+        w = 7 + q() ** 1.7 * 17,
         o = rp.length / 3;
       for (const [u, v] of [
         [-1, 0],
@@ -221,7 +228,7 @@ export class Deep {
         vertexShader:
           'varying vec2 vU; varying vec3 vW; void main() { vU = uv; vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
         fragmentShader:
-          'varying vec2 vU; varying vec3 vW; uniform sampler2D uCloud; uniform float uTime, uBright; uniform vec3 uEye; void main() { float n = texture2D(uCloud, vec2(vU.x * 0.13 + vW.x * 0.004, uTime * 0.012)).r; float a = (1.0 - vU.x * vU.x) * (1.0 - vU.y) * smoothstep(0.0, 0.22, vU.y) * smoothstep(0.35, 0.7, n) * smoothstep(8.0, 34.0, distance(vW, uEye)); gl_FragColor = vec4(vec3(0.14, 0.3, 0.33) * a * 0.1 * uBright, 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+          'varying vec2 vU; varying vec3 vW; uniform sampler2D uCloud; uniform float uTime, uBright; uniform vec3 uEye; void main() { float n = texture2D(uCloud, vec2(vU.x * 0.13 + vW.x * 0.004, uTime * 0.012)).r; float a = (1.0 - vU.x * vU.x) * (1.0 - vU.y) * smoothstep(0.0, 0.22, vU.y) * smoothstep(0.35, 0.7, n) * smoothstep(8.0, 34.0, distance(vW, uEye)); vec3 q = normalize(cross(dFdx(vW), dFdy(vW))); a *= smoothstep(0.12, 0.55, abs(dot(q, normalize(vW - uEye)))); gl_FragColor = vec4(vec3(0.14, 0.31, 0.34) * a * 0.15 * uBright, 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       }),
     );
     this.rays.frustumCulled = false;
@@ -238,6 +245,7 @@ export class Deep {
     this.rocks = new THREE.InstancedMesh(rock, new THREE.MeshStandardMaterial({ color: '#39423f', roughness: 1 }), 420);
     this.rocks.frustumCulled = false;
     this.bubbles = new Bubbles(5200);
+    this.glows = new Bubbles(2200, true);
     this.scene.add(
       dome,
       this.top,
@@ -253,6 +261,8 @@ export class Deep {
       this.rocks,
       this.fixed,
       this.bubbles.points,
+      this.glows.points,
+      this.life.group,
       this.fish.mesh,
       this.flash,
       this.lamp,
@@ -273,6 +283,7 @@ export class Deep {
     for (const b of this.booms) this.scene.remove(b.o);
     this.booms = [];
     this.bubbles.clear();
+    this.glows.clear();
     disposeAll(this.fixed);
     this.fixed.clear();
     const old: Record<string, THREE.Material> = {
@@ -316,7 +327,13 @@ export class Deep {
         m.geometry.computeVertexNormals();
         m.position.set(X, 0, Z);
       };
-    set(this.bed, (x, z) => -S.floor(x, z) + (noise(x / 13, z / 13, 6) - 0.5) * 1.6);
+    // Rock shelves and ripples, drawn only: the rules keep everyone 4 metres clear of the floor
+    const bed = (x: number, z: number) => {
+      const r = 1 - Math.abs(noise(x / 46, z / 46, 15) - 0.5) * 2;
+      return -S.floor(x, z) + (noise(x / 13, z / 13, 6) - 0.5) * 1.8 + Math.max(0, r - 0.8) * 13 * noise(x / 120, z / 120, 16);
+    };
+    set(this.bed, bed);
+    this.life.plant(this.w!, X, Z, bed);
     this.roof.visible = !!S.plan.ice;
     this.lid.visible = true;
     if (S.plan.ice)
@@ -444,15 +461,20 @@ export class Deep {
     // It gets darker as you go down
     const deep = -cam.position.y,
       under = w.sea.ice(y.x, y.z) > 2 ? 0.55 : 1,
-      b = Math.exp(-deep / 68) * (0.55 + 0.45 * (w.plan.sea.moon ?? 1)) * under;
+      b = this.storm(real) + Math.exp(-deep / 68) * (0.55 + 0.45 * (w.plan.sea.moon ?? 1)) * under;
     this.u.uBright.value = b * 1.5;
     this.u.uFogC.value.setRGB(0.0012 + 0.006 * b, 0.0052 + 0.034 * b, 0.0078 + 0.046 * b);
     this.fog.color.copy(this.u.uFogC.value);
     this.fog.density = 0.0066 - 0.0012 * (1 - b);
-    this.top.intensity = 1.7 + 5 * b;
-    this.rim.intensity = 2.6 + 1.5 * b;
-    this.fill.intensity = 1.3 + 2.4 * b;
-    this.top.position.copy(look).add(this.seen.set(26, 90, 18));
+    const light = this.mats.paint.userData.light;
+    light.uCaus.value = 2.6 * Math.min(1, b * 1.3);
+    light.uSeaT.value = this.u.uTime.value;
+    this.life.update(w, this.u.uTime.value, dt, b, this.u.uFogC.value, this.fog.density, cam.position);
+    this.glows.update(this.u.uTime.value, this.u.uFogC.value);
+    this.top.intensity = 2.4 + 11 * b;
+    this.rim.intensity = 4.2 + 5 * b;
+    this.fill.intensity = 1.9 + 3.2 * b;
+    this.top.position.copy(look).add(this.seen.subVectors(cam.position, look).setY(0).normalize().multiplyScalar(46).add(UP));
     this.top.target.position.copy(look);
     this.rim.position
       .copy(look)
@@ -490,6 +512,17 @@ export class Deep {
       this.fish.home.set(x, -clamp(y.depth + (q() - 0.4) * 26, w.sea.ice(x, z) + 14, low), z);
     }
     this.fish.update(this.u.uTime.value, b, this.u.uFogC.value, this.fog.density);
+  }
+  /** Lightning far above, in bad weather: the whole sea shows for a moment. */
+  private storm(real: number) {
+    const w = this.w!,
+      wild = Math.max(w.plan.sea.rain === 1 ? 1 : 0, w.plan.sea.ice ? 0 : w.squall);
+    this.bolt *= Math.exp(-real * 5);
+    if ((this.boltT -= real) < 0) {
+      this.boltT = 0.12 + (Math.random() < 0.4 ? 0.1 : 4 + Math.random() * 9);
+      if (wild > 0.5 && !this.soft) this.bolt = 0.35 + Math.random() * 0.55;
+    }
+    return this.bolt * Math.exp(-w.you.depth / 90);
   }
   private sync(dt: number) {
     const w = this.w!,
@@ -566,6 +599,32 @@ export class Deep {
               0.2 + Math.random() * 0.8,
             );
         }
+      if (sub && b.v > 0.6 && !b.sunk) {
+        // In the dark, the sea itself lights up where the boat moves: the faster, the brighter
+        const dark = clamp(1.15 - this.u.uBright.value * 1.1, 0, 1),
+          n = dt * b.v * 17 * dark;
+        for (let i = 0; i < n || Math.random() < n - i; i++) {
+          const back = Math.random() ** 0.6,
+            a = Math.random() * 6.28,
+            o = new THREE.Vector3(
+              Math.cos(a) * 3.1 * (1.1 - back * 0.7),
+              Math.sin(a) * 3.1 * (1.1 - back * 0.7),
+              (back - 0.45) * m.length,
+            )
+              .applyEuler(m.group.rotation)
+              .add(m.group.position);
+          this.glows.add(
+            o.x,
+            o.y,
+            o.z,
+            (Math.random() - 0.5) * 0.9,
+            (Math.random() - 0.5) * 0.7,
+            (Math.random() - 0.5) * 0.9,
+            1.6 + Math.random() * 3.4,
+            0.05 + Math.random() ** 3 * 0.17,
+          );
+        }
+      }
       if (b === y) {
         // Letting water in or blowing it out as you change depth
         if (Math.abs(rate) > 1.2 && Math.random() < dt * 26)
@@ -779,7 +838,7 @@ class Bubbles {
   private lo = 1e9;
   private hi = -1;
   private u = { uTime: { value: 0 }, uC: { value: new THREE.Color() } };
-  constructor(max: number) {
+  constructor(max: number, glow = false) {
     this.max = max;
     const g = new THREE.BufferGeometry();
     this.a = new THREE.BufferAttribute(new Float32Array(max * 3).fill(-9999), 3);
@@ -793,11 +852,13 @@ class Bubbles {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
+        ...(glow ? { blending: THREE.AdditiveBlending } : {}),
         uniforms: this.u,
         vertexShader:
           'attribute vec3 aV, aT; uniform float uTime; varying float vA; void main() { float t = uTime - aT.x, k = t / aT.y; vec3 p = position; float d = (1.0 - exp(-t * 1.5)) / 1.5; p += aV * d; p.y += t * (0.8 + aT.z * 1.6); p.x += sin(t * 3.0 + aT.x * 9.0) * 0.12; vA = k > 1.0 || k < 0.0 || p.y > 0.0 ? 0.0 : (1.0 - k) * min(1.0, t * 6.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float z = -v.z; vA *= exp(-pow(z * 0.0088, 1.5)); gl_PointSize = vA > 0.0 ? clamp(aT.z * (1.0 + k * 1.4) * 900.0 / z, 1.0, 20.0) : 0.0; }',
-        fragmentShader:
-          'varying float vA; uniform vec3 uC; void main() { vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0; if (r > 1.0 || vA <= 0.0) discard; float rim = smoothstep(0.55, 0.95, r) * smoothstep(1.0, 0.92, r), spec = smoothstep(0.32, 0.0, length(p - vec2(-0.16, -0.18)) * 2.0); vec3 c = uC * 3.0 + vec3(0.05, 0.085, 0.09); gl_FragColor = vec4(c * (0.5 + rim * 1.6 + spec * 2.6), vA * (0.16 + rim * 0.6 + spec * 0.7)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+        fragmentShader: glow
+          ? 'varying float vA; uniform vec3 uC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(0.08, 0.72, 0.85) * (smoothstep(1.0, 0.0, r) * 0.55 + smoothstep(0.4, 0.0, r)) * vA, 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+          : 'varying float vA; uniform vec3 uC; void main() { vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0; if (r > 1.0 || vA <= 0.0) discard; float rim = smoothstep(0.55, 0.95, r) * smoothstep(1.0, 0.92, r), spec = smoothstep(0.32, 0.0, length(p - vec2(-0.16, -0.18)) * 2.0); vec3 c = uC * 3.0 + vec3(0.05, 0.085, 0.09); gl_FragColor = vec4(c * (0.5 + rim * 1.6 + spec * 2.6), vA * (0.16 + rim * 0.6 + spec * 0.7)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       }),
     );
     this.points.frustumCulled = false;
