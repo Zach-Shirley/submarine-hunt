@@ -9,7 +9,7 @@ import { Stage, type View } from './render/stage.ts';
 import { bearing, clamp, clock, degrees, lerp, wind, wrap } from './sim/math.ts';
 import { MISSIONS, missionById, patrol } from './sim/missions.ts';
 import { Sea } from './sim/sea.ts';
-import { FAST, LONG, Skip, unsafe } from './sim/skip.ts';
+import { LONG, Skip, haste, unsafe } from './sim/skip.ts';
 import { LEVELS, type Event, type LevelId, type Mission } from './sim/types.ts';
 import { CREW, SPEAKER, WATER_LINES, level as grade, ravn, skill, talk, type CrewId, type Said } from './sim/crew.ts';
 import { tricks } from './sim/rival.ts';
@@ -282,7 +282,7 @@ function help() {
   <p><b>Torpedoes</b> run to where the target should be, then listen for it. The number on the button is your chance to hit.</p>
   <p><b>The long patrol</b> links six stops. Damage, torpedoes and tiredness stay with you, and a warship called the Kestrel follows. Its captain learns only from what enemy crews notice: which way you turn, how deep you hide, whether you drop decoys. Do something else, and it is wrong.</p>
   <p><b>Hiding:</b> the cold line, the seabed, wrecks and ice all help. A warship cannot find what is straight below it.</p>
-  <p><b>Skip ahead</b> lets up to a minute pass in a few seconds. It stops at once when something needs you, and says what.</p>
+  <p><b>Skip ahead</b> lets up to two minutes pass in a few seconds. It stops at once when something needs you, and says what.</p>
   <h3>Keys</h3><p class="keys"><span><kbd>A</kbd><kbd>D</kbd> turn</span> <span><kbd>W</kbd><kbd>S</kbd> speed</span> <span><kbd>R</kbd><kbd>F</kbd> up and down</span> <span><kbd>Space</kbd> ping</span> <span><kbd>Enter</kbd> fire</span> <span><kbd>Q</kbd> decoy</span> <span><kbd>Tab</kbd> next target</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views</span> <span><kbd>X</kbd> skip ahead</span> <span><kbd>T</kbd> time</span> <span><kbd>P</kbd> pause</span> <span><kbd>M</kbd> mute</span></p>
   <p>With a mouse or a finger: tap the chart to steer there, tap a cloud to choose it, drag the depth column, drag the view to look around.</p>`);
 }
@@ -652,7 +652,7 @@ function fire() {
     resizeSoon();
   }
 }
-/** Lets up to a minute at sea pass in a few seconds. It ends by itself when something needs the player. */
+/** Lets up to two minutes at sea pass in a few seconds. It ends by itself when something needs the player. */
 function jump() {
   if (skip) return halt();
   const no = unsafe(w);
@@ -1421,7 +1421,7 @@ let slowT = 0;
 /** When each of your torpedoes should reach its target. */
 const eta = new Map<number, number>();
 chart.eta = eta;
-const pace = () => (w.result ? 1 : skip ? FAST : rate ? RATES[rate] : quick || 1);
+const pace = () => (w.result ? 1 : skip ? haste(w.t - skip.from) : rate ? RATES[rate] : quick || 1);
 /** Nothing to decide and nothing dangerous near, judged only by what the player can see. */
 function idle(): number {
   const y = w.you,
@@ -1485,7 +1485,7 @@ function advance(real: number, draw = true) {
         else
           coach.once(
             'skip',
-            'Nothing to do just now? Skip ahead: up to a minute passes in a moment, and it stops when something needs you.',
+            'Nothing to do just now? Skip ahead: minutes pass in a moment, and it stops when something needs you.',
             now,
             'skip',
           );

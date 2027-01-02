@@ -102,7 +102,7 @@ check('a captain who does nothing never wins', () => {
     for (const l of ['easy', 'standard', 'hard'] as LevelId[])
       assert.ok(!play(m.id, l, 'idle', 1).result?.won, `${m.id} on ${l}`);
 });
-check('a skip lasts a minute at most, stops for danger, and is refused under attack', () => {
+check('a skip lasts two minutes at most, stops for danger, and is refused under attack', () => {
   const w = new World(missionById('convoy'), 'easy', 1),
     s = new Skip(w, 0, new Map());
   let why = '';

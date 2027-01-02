@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "node tests/sim.ts && node tests/tours.ts",
     "missions": "node tools/run-missions.ts",
+    "patrols": "node tools/run-tours.ts",
     "test:browser": "node tests/browser.ts"
   },
   "dependencies": {

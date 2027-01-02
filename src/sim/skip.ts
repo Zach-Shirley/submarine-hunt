@@ -1,10 +1,12 @@
-// Skipping ahead: up to a minute at sea passes in a few seconds, and stops the moment
+// Skipping ahead: up to two minutes at sea pass in a few seconds, and it stops the moment
 // something needs the player. Everything here is judged only by what the player can see.
 import type { World } from './world.ts';
 
-/** Seconds at sea in one skip, and how many times faster it runs. */
-export const LONG = 60,
+/** Seconds at sea in one skip, and how many times faster it runs. At three minutes a hunted submarine is too easily lost: 29 wins in 40 against 35. */
+export const LONG = 120,
   FAST = 20;
+/** A long quiet stretch runs quicker still. */
+export const haste = (gone: number) => (gone > 30 ? 2 * FAST : FAST);
 const NEAR = 1100;
 /** Your best chance has to climb by one of these before a skip stops for it. */
 const GOOD = [0.6, 0.75, 0.9];
@@ -111,7 +113,7 @@ export class Skip {
       if (a > 0 && a < 150 && Math.abs((m.x - x) * c - (m.z - z) * s) < 38) return 'A mine is close ahead.';
     }
     if (w.sea.ice(x, z) >= 1 && depth < 45 && w.gear) return 'The ice hangs down close to us.';
-    return w.t >= this.end ? 'A minute has passed.' : '';
+    return w.t >= this.end ? 'Two minutes have passed.' : '';
   }
 }
 const STOPS = new Set(['help', 'foelaunch', 'splash', 'hurt', 'mine', 'hit', 'miss', 'sunk', 'goal', 'end', 'foelost']);

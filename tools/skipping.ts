@@ -2,7 +2,7 @@
 // and gives orders only when a skip stops. Usage: node tools/skipping.ts [runs] [easy,standard,hard] [mission,mission]
 import { Captain, type Style } from '../src/sim/captains.ts';
 import { MISSIONS } from '../src/sim/missions.ts';
-import { FAST, Skip, unsafe } from '../src/sim/skip.ts';
+import { Skip, haste, unsafe } from '../src/sim/skip.ts';
 import type { LevelId, Mission } from '../src/sim/types.ts';
 import { DT, World } from '../src/sim/world.ts';
 
@@ -45,7 +45,7 @@ export function skipping(m: Mission, level: LevelId, style: Style, seed: number)
     let stop = '';
     while (!stop) {
       w.step();
-      real += DT / FAST;
+      real += DT / haste(w.t - s.from);
       stop = s.check(w);
     }
     pinged = s.pingAt;
