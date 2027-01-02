@@ -98,7 +98,7 @@ export class Chart {
             k = clamp((w.plan.sea.layer - l) / w.plan.sea.tilt, -1, 1);
           R -= k > 0 ? 6 * k : 0;
           G += k > 0 ? 9 * k : 4 * k;
-          B += k > 0 ? 48 * k : 6 * k;
+          B += k > 0 ? 34 * k : 6 * k;
         }
         R += 20 * line;
         G += 25 * line;

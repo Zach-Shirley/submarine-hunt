@@ -33,6 +33,9 @@ export class Deep {
   shake = 0;
   life = new Life();
   /** No lightning. */ soft = false;
+  private mood = new THREE.Vector3(1, 1, 1);
+  private moodSet = false;
+  /** The cold line, or the edges of the echoing band, seen as a shimmer in the water. */ private veils: THREE.Mesh[] = [];
   private bolt = 0;
   private boltT = 5;
   private glows: Bubbles;
@@ -232,6 +235,24 @@ export class Deep {
       }),
     );
     this.rays.frustumCulled = false;
+    for (let i = 0; i < 2; i++) {
+      const v = new THREE.Mesh(
+        new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2),
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: this.u,
+          vertexShader:
+            'varying vec3 vW; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
+          fragmentShader:
+            'varying vec3 vW; uniform sampler2D uCloud; uniform float uTime, uBright; uniform vec3 uEye, uFogC; void main() { vec3 r = vW - uEye; float d = length(r); vec2 q = vW.xz + vec2(sin(vW.z * 0.05 + uTime * 0.3), cos(vW.x * 0.04 + uTime * 0.25)) * 5.0; float n = texture2D(uCloud, q / vec2(150.0, 60.0) + uTime * 0.004).r, m = texture2D(uCloud, q / 41.0 - uTime * 0.007).g; float band = pow(max(1.0 - abs(n + m - 1.0) * 1.5, 0.0), 5.0); float a = (0.2 + 0.8 * band) * smoothstep(6.0, 40.0, d) * exp(-d * 0.008) * smoothstep(0.0, 0.05, abs(r.y / d)); gl_FragColor = vec4((uFogC * 2.2 + vec3(0.004, 0.009, 0.014)) * a, 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+        }),
+      );
+      v.frustumCulled = false;
+      this.veils.push(v);
+    }
     const rock = new THREE.IcosahedronGeometry(1, 2),
       rpz = rock.attributes.position;
     for (let i = 0; i < rpz.count; i++) {
@@ -262,6 +283,7 @@ export class Deep {
       this.fixed,
       this.bubbles.points,
       this.glows.points,
+      ...this.veils,
       this.life.group,
       this.fish.mesh,
       this.flash,
@@ -284,6 +306,7 @@ export class Deep {
     this.booms = [];
     this.bubbles.clear();
     this.glows.clear();
+    this.moodSet = false;
     disposeAll(this.fixed);
     this.fixed.clear();
     const old: Record<string, THREE.Material> = {
@@ -460,12 +483,33 @@ export class Deep {
     this.ground(look.x, look.z);
     // It gets darker as you go down
     const deep = -cam.position.y,
-      under = w.sea.ice(y.x, y.z) > 2 ? 0.55 : 1,
+      under = w.sea.ice(y.x, y.z) > 2 ? 0.9 : 1,
       b = this.storm(real) + Math.exp(-deep / 68) * (0.55 + 0.45 * (w.plan.sea.moon ?? 1)) * under;
     this.u.uBright.value = b * 1.5;
-    this.u.uFogC.value.setRGB(0.0012 + 0.006 * b, 0.0052 + 0.034 * b, 0.0078 + 0.046 * b);
+    // Each kind of water has its own colour: murky green in a storm, pale under ice, violet where it echoes, blue under the cold line
+    const P = w.plan.sea,
+      cold = w.sea.layerAt(y.x, y.z),
+      mood = this.mood,
+      tint = new THREE.Vector3(1, 1, 1);
+    if (P.ice) tint.set(2.3, 1.35, 1.12);
+    else if (P.echo) tint.set(2.6, 0.7, 1.28);
+    else if (P.rain === 1) tint.set(2.2, 1.05, 0.62);
+    else if (w.squall > 0) tint.lerp(new THREE.Vector3(1.9, 0.95, 0.7), w.squall);
+    if (cold && !P.ice) tint.lerp(new THREE.Vector3(0.8, 0.62, 1.5), smooth(cold - 5, cold + 8, -cam.position.y) * 0.9);
+    mood.lerp(tint, this.moodSet ? Math.min(1, real * 1.2) : 1);
+    this.moodSet = true;
+    this.u.uFogC.value.setRGB((0.0012 + 0.006 * b) * mood.x, (0.0052 + 0.034 * b) * mood.y, (0.0078 + 0.046 * b) * mood.z);
+    this.veils.forEach((v, i) => {
+      const at = P.echo ? P.echo[i] : i ? 0 : cold;
+      v.visible = !!at;
+      if (!at) return;
+      const gx = w.sea.layerAt(look.x + 60, look.z) - w.sea.layerAt(look.x - 60, look.z),
+        gz = w.sea.layerAt(look.x, look.z + 60) - w.sea.layerAt(look.x, look.z - 60);
+      v.position.set(look.x, -at, look.z);
+      v.rotation.set(P.echo ? 0 : gz / 120, 0, P.echo ? 0 : -gx / 120);
+    });
     this.fog.color.copy(this.u.uFogC.value);
-    this.fog.density = 0.0066 - 0.0012 * (1 - b);
+    this.fog.density = (0.0066 - 0.0012 * (1 - b)) * (P.rain === 1 ? 1.35 : 1 + 0.25 * w.squall);
     const light = this.mats.paint.userData.light;
     light.uCaus.value = 2.6 * Math.min(1, b * 1.3);
     light.uSeaT.value = this.u.uTime.value;

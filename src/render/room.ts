@@ -457,7 +457,7 @@ export class Room {
     });
     k.box('paint', 3, 3, 0.1, '#4c4e46', { at: [0, 1.2, -6.3] });
     this.addKit(k);
-    this.red(-0.62, 3.1, -3.1, 3.6);
+    this.red(-0.62, 3.1, -3.1, 2.2);
     this.red(0.86, 3.02, -0.6, 3.2);
     // Each person has a light of their own: amber over the dials, white from the next room, green at the sound screen
     this.warm('#ffb35e', 3.6, 4.2, [-1.28, 1.98, -1.7]);
@@ -968,7 +968,7 @@ export class Room {
     // Hunted, they put the white lamps out and only the red ones and the screen stay
     const quiet = 1 - this.dread * 0.72;
     for (const q of this.warms) q.l.intensity = q.k * flick * quiet;
-    for (const [i, m] of this.beams.entries()) m.uniforms.uK.value = (i ? 0.13 * quiet : 0.2 * (1 - this.dread * 0.25)) * flick;
+    for (const [i, m] of this.beams.entries()) m.uniforms.uK.value = (i ? 0.06 * quiet : 0.2 * (1 - this.dread * 0.25)) * flick;
     this.lamp.intensity = 13 * flick * (1 - this.dread * 0.25);
     // Hunted, they hold their breath and look up. A near miss throws them about
     const hit = calm ? 0 : this.shake * this.shake * 0.1;
