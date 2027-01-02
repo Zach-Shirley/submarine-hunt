@@ -353,13 +353,13 @@ const line = (q: Said) =>
   kestrel = () => {
     const t = save.tour!,
       l = t.met || t.leg ? tricks(t.habits) : [];
-    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? `Right behind you. It will be at the next stop.${places(t).some((p) => p.kind === 'supply') ? ' Only the supply boat is safe.' : ''}` : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'It knows where you are going. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
+    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? `Right behind you. It will be at the next stop${places(t).some((p) => !meets(t, p)) ? ', unless you go where it cannot follow' : ''}.` : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'It knows where you are going. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
   };
 /** On the briefing page: who else is coming. */
 function waiting() {
   const t = save.tour;
   if (!t || !place) return '';
-  return meets(t, place.kind) ? kestrel() : '';
+  return meets(t, place) ? kestrel() : '';
 }
 function tourPage() {
   const t = save.tour;
@@ -415,7 +415,7 @@ function tourPage() {
     <section class="next">${l
       .map(
         (p, i) =>
-          `<button class="go" data-place="${i}"><span class="n">${i + 1}</span><b>${KINDS[p.kind].name}</b><span class="does">${KINDS[p.kind].does}</span><span class="wat"><b>${WATERS[p.water].name}.</b> ${WATERS[p.water].text}</span><span class="gain">${KINDS[p.kind].gain}</span>${meets(t, p.kind) ? '<span class="warn">The Kestrel will be there</span>' : ''}</button>`,
+          `<button class="go" data-place="${i}"><span class="n">${i + 1}</span><b>${KINDS[p.kind].name}</b><span class="does">${KINDS[p.kind].does}</span><span class="wat"><b>${WATERS[p.water].name}.</b> ${WATERS[p.water].text}</span><span class="gain">${KINDS[p.kind].gain}</span>${meets(t, p) ? '<span class="warn">The Kestrel will be there</span>' : ''}</button>`,
       )
       .join('')}</section>
     <section class="side"><div class="talk">${said.map(line).join('')}</div>
@@ -508,8 +508,7 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   if (t && place) {
     const q = WATER_LINES[place.water];
     later = [{ at: now + 5, ...q }];
-    if (meets(t, place.kind))
-      later.push({ at: now + 14, who: 'ravn', text: ravn(t.met, place.kind === 'gate', w.tricks, t.burned) });
+    if (meets(t, place)) later.push({ at: now + 14, who: 'ravn', text: ravn(t.met, place.kind === 'gate', w.tricks, t.burned) });
   } else later = [];
 }
 /** Lines that wait for a quiet moment. */
@@ -1332,17 +1331,19 @@ function refresh() {
   put('.decoy i', w.decoysLeft ? `${w.decoysLeft} left` : 'None left');
   const f = $('.fire'),
     ready = w.ready(),
-    a = c && w.aim(c),
+    help = !!c && w.friend(c),
+    a = c && !help && w.aim(c),
     odds = a ? Math.round(a.odds * 100) : 0;
   let s = '';
   if (!w.left) s = w.fired ? 'No torpedoes left' : 'None carried';
   else if (!ready) s = `Loading, ${Math.ceil(Math.min(...w.tubes) - w.t)} s`;
   else if (!c) s = `${w.left} left. No target yet`;
+  else if (help) s = `${c.label}. Not a target`;
   else if (a) s = `${c.label}, ${far(a.far)}. ${w.left} left`;
-  f.classList.toggle('off', !ready || !c);
+  f.classList.toggle('off', !ready || !c || help);
   f.classList.toggle('good', ready > 0 && odds >= (coach.on ? 75 : 60));
   put('.fire i', s);
-  put('.fire em', c && w.left ? `${odds}%<small>chance</small>` : '');
+  put('.fire em', a && w.left ? `${odds}%<small>chance</small>` : '');
   $('[data-do=centre]').hidden = chart.auto;
   const j = $('.skip');
   j.hidden = !!w.result || mode === 'scope' || (coach.on && (coach.i === 0 || coach.i === 2));

@@ -54,6 +54,7 @@ export class Surface {
   private swell = 1;
   private t = 0;
   private wet0 = 0;
+  private rain: THREE.LineSegments;
   constructor(tex: THREE.Texture, mats: Record<string, THREE.Material>) {
     this.mats = mats;
     this.u = {
@@ -147,7 +148,36 @@ export class Surface {
     this.moonlight = new THREE.DirectionalLight('#b9cdf0', 0.5);
     this.fill = new THREE.HemisphereLight('#5d7896', '#0b1219', 1.5);
     this.puffs = new Puffs(700, tex);
+    // Rain: short slanted lines close to the glass and further off
+    const q = rng(77),
+      rs: number[] = [],
+      re: number[] = [];
+    for (let i = 0; i < 7000; i++) {
+      const v = [q(), q(), q()];
+      rs.push(...v, ...v);
+      re.push(0, 0, 0, 1, 0, 0);
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(re, 3));
+    rg.setAttribute('aS', new THREE.Float32BufferAttribute(rs, 3));
+    this.rain = new THREE.LineSegments(
+      rg,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: this.u,
+        vertexShader: `attribute vec3 aS; uniform float uTime, uStorm; uniform vec3 uEye; varying float vA;
+          void main() { vec3 L = vec3(60.0, 26.0, 60.0), o = aS * L; o.y -= uTime * (24.0 + aS.x * 9.0); o.x += uTime * 7.0; vec3 b = uEye + vec3(0.0, 4.0, 0.0); o = mod(o - b, L) - L * 0.5 + b;
+            o += vec3(-0.26, 1.0, 0.0) * position.x * 0.7; float d = distance(o.xz, uEye.xz); vA = smoothstep(4.0, 11.0, d) * smoothstep(31.0, 16.0, d) * smoothstep(0.1, 0.8, uStorm);
+            gl_Position = vA > 0.0 ? projectionMatrix * viewMatrix * vec4(o, 1.0) : vec4(2.0); }`,
+        fragmentShader:
+          'varying float vA; uniform float uMoonlight; void main() { gl_FragColor = vec4(vec3(0.075, 0.095, 0.11) * vA * (0.5 + 0.5 * uMoonlight), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      }),
+    );
+    this.rain.frustumCulled = false;
     this.scene.add(
+      this.rain,
       this.dome,
       this.sea,
       this.moonlight,
@@ -281,6 +311,8 @@ export class Surface {
     const y = w.you,
       cam = this.camera,
       t = (this.u.uTime.value = this.t);
+    this.u.uStorm.value = Math.max(w.plan.sea.rain === 0.5 ? 0.15 : (w.plan.sea.rain ?? 0), w.plan.sea.ice ? 0 : w.squall);
+    this.rain.visible = this.u.uStorm.value > 0.12;
     const up = waveAt(y.x, y.z, t, this.swell);
     const head = this.height - (y.depth - 12) * 0.9;
     this.wet0 = up > head ? 1 : this.wet0 * Math.exp(-real * 1.1);

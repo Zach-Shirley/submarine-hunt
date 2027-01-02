@@ -239,7 +239,7 @@ export function passage(canvas: HTMLCanvasElement, t: Tour, W: number, H: number
         x + (right ? -18 : 18),
         y + 9,
         fs * 0.84,
-        meets(t, p.kind) ? '#1c1310' : '#2c3c44',
+        meets(t, p) ? '#1c1310' : '#2c3c44',
         right ? 'right' : 'left',
       );
   });

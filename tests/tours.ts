@@ -13,6 +13,7 @@ import {
   checkTour,
   fit,
   leg,
+  meets,
   newTour,
   places,
   rest,
@@ -124,6 +125,21 @@ check('damage, torpedoes and tiredness carry over, and change the boat', () => {
   const before = t.lead;
   rest(t, 'mend');
   assert.ok(t.hull > 47 && t.lead < before);
+});
+check('the Kestrel is exactly where the chart says, and nobody can shoot at people in need', () => {
+  for (let s = 1; s < 60; s++)
+    for (let L = 0; L < LEGS; L++)
+      for (const t of [at(s, L), { ...at(s, L), lead: 0, met: 1 }])
+        for (const p of places(t))
+          assert.equal(
+            leg(t, p).foes.some((f) => f.rival),
+            meets(t, p),
+            `${p.kind} in ${p.water}`,
+          );
+  const w = new World(missionById('rescue'), 'easy', 1),
+    c = { ...(w as any).meet(w.boats.find((b) => b.kind === 'raft')!), known: true };
+  w.contacts.set(c.id, c);
+  assert.equal(w.fire(c.id), false);
 });
 check('a lost boat changes nothing, except on Hard', () => {
   for (const lv of ['easy', 'hard'] as const) {

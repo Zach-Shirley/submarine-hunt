@@ -141,8 +141,9 @@ export function places(t: Tour): Place[] {
     return { kind, water: w, x: x + (r() - 0.5) * 0.04, y: clamp(w === 'ice' ? Math.min(y, 0.24) : y, 0.1, 0.9) };
   });
 }
-/** Whether the Kestrel will be at a place. Nobody knows where the supply boat waits. */
-export const meets = (t: Tour, k: PlaceKind) => k === 'gate' || (k !== 'supply' && (t.lead <= 0 || (t.leg >= 2 && !t.met)));
+/** Whether the Kestrel will be at a place. Nobody knows where the supply boat waits, and a ship cannot follow under ice. */
+export const meets = (t: Tour, p: Pick<Place, 'kind' | 'water'>) =>
+  p.kind === 'gate' || (p.kind !== 'supply' && p.water !== 'ice' && (t.lead <= 0 || (t.leg >= 2 && !t.met)));
 const sea = (w: Water, r: () => number, seed: number): SeaPlan => {
   const s: SeaPlan = {
     size: 3600,
@@ -329,7 +330,7 @@ export function leg(t: Tour, p: Place): Mission {
     m.brief = ['Beyond the Kestrel is the harbour. Get past it, or sink it. Either way, we are going home.', W.text];
   }
   // It turns up where you are, a few minutes behind
-  if (meets(t, p.kind) && p.kind !== 'gate')
+  if (meets(t, p) && p.kind !== 'gate')
     foes.push({
       kind: 'escort',
       name: 'The Kestrel',

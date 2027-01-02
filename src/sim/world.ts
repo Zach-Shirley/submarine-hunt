@@ -336,10 +336,14 @@ export class World {
     odds *= c.kind === 'escort' || c.kind === 'hunter' ? 0.6 : 0.95; // these hear it coming and dodge
     return { x, z, far, time: s, odds };
   }
+  /** People to be helped, not shot at. */
+  friend(c: Contact) {
+    return c.known && c.kind === 'raft';
+  }
   fire(id: number): boolean {
     const c = this.contacts.get(id),
       k = this.tubes.findIndex((t) => t <= this.t);
-    if (!c || k < 0 || this.left <= 0 || this.result) return false;
+    if (!c || k < 0 || this.left <= 0 || this.result || this.friend(c)) return false;
     const y = this.you,
       a = this.aim(c);
     this.tubes[k] = this.t + this.fit.reload;
@@ -391,10 +395,14 @@ export class World {
     if (!c) {
       c = this.meet(b);
       c.belief.fromFix(b.x + gauss(this.r) * sd, b.z + gauss(this.r) * sd, sd, b.v);
-      this.say('contact', `${NAMES[b.kind]} found, ${wind(bearing(this.you.x, this.you.z, b.x, b.z))}, ${far(d)}.`, {
-        id: b.id,
-        b: c.b,
-      });
+      this.say(
+        'contact',
+        `${b.look ? b.name : NAMES[b.kind]} found, ${wind(bearing(this.you.x, this.you.z, b.x, b.z))}, ${far(d)}.`,
+        {
+          id: b.id,
+          b: c.b,
+        },
+      );
     } else {
       c.belief.fix(b.x + gauss(this.r) * sd, b.z + gauss(this.r) * sd, sd);
     }
@@ -739,7 +747,12 @@ export class World {
           if (!c.known && c.heard > this.fit.names) {
             this.name(c);
             if (b.rival) this.say('rival', `I know that propeller. It is the Kestrel, ${wind(m)}.`, { id: b.id, b: m });
-            else this.say('classed', `That sound is a ${NAMES[b.kind].toLowerCase()}, ${wind(m)}.`, { id: b.id, b: m });
+            else
+              this.say(
+                'classed',
+                `That sound is ${b.look ? 'our' : 'a'} ${(b.look ? b.name : NAMES[b.kind]).toLowerCase()}, ${wind(m)}.`,
+                { id: b.id, b: m },
+              );
           }
         } else if (c && !c.lost && this.t - c.last > 25) {
           c.lost = true;

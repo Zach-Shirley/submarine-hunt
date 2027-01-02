@@ -31,7 +31,7 @@ export function sail(seed: number, lv: LevelId, who: Player, log = false, most =
       p = (t.torps <= 3 && l.find((q) => q.kind === 'supply')) || l[Math.floor(r() * l.length)],
       w = new World(leg(t, p), lv, seed * 3 + t.leg + again * 50, fit(t)),
       c = new Captain(w, who, seed + again),
-      met = meets(t, p.kind);
+      met = meets(t, p);
     while (!w.result && w.t < 1800) {
       w.step();
       c.tick();
