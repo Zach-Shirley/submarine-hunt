@@ -12,7 +12,7 @@ export type PlaceKind = 'traders' | 'convoy' | 'prize' | 'duel' | 'rafts' | 'sup
 export type Water = 'open' | 'line' | 'slope' | 'squalls' | 'storm' | 'echo' | 'ice';
 export const WATERS: Record<Water, { name: string; text: string }> = {
   open: { name: 'Open water', text: 'Nothing to hide under but silence.' },
-  line: { name: 'Cold line', text: 'Below it they can hardly hear you.' },
+  line: { name: 'Cold line', text: 'Dive below the cold line and they can hardly hear you.' },
   slope: { name: 'Sloping cold line', text: 'The cold line is high in one place and low in another. Watch the depth column.' },
   squalls: { name: 'Passing rain', text: 'While rain falls, nobody hears far. Move then, and be still after.' },
   storm: { name: 'Storm', text: 'Nobody hears far, and that includes you.' },
@@ -20,9 +20,9 @@ export const WATERS: Record<Water, { name: string; text: string }> = {
   ice: { name: 'Ice', text: 'Ships cannot follow you under it. When it grinds, nobody hears far.' },
 };
 export const KINDS: Record<PlaceKind, { name: string; does: string; gain: string; risk: 1 | 2 | 3 }> = {
-  traders: { name: 'Traders', does: 'Two cargo ships, sailing alone. Sink one.', gain: 'Easy tons', risk: 1 },
-  convoy: { name: 'Convoy', does: 'Four cargo ships under guard. Sink two.', gain: 'Many tons', risk: 2 },
-  prize: { name: 'Tanker', does: 'One big tanker and two warships. Sink it.', gain: 'The most tons', risk: 3 },
+  traders: { name: 'Traders', does: 'Two cargo ships, sailing alone. Sink one.', gain: 'Little danger, few tons', risk: 1 },
+  convoy: { name: 'Convoy', does: 'Four cargo ships under guard. Sink two.', gain: 'Many tons sunk', risk: 2 },
+  prize: { name: 'Tanker', does: 'One big tanker and two warships. Sink it.', gain: 'The most tons sunk', risk: 3 },
   duel: { name: 'Submarine', does: 'Another boat, hunting you. Sink it.', gain: 'The Kestrel loses a day', risk: 3 },
   rafts: {
     name: 'Life raft',
@@ -283,7 +283,7 @@ export function leg(t: Tour, p: Place): Mission {
     ];
     look = q;
     near = supply ? 420 : 650;
-    m.tip = 'Come right up beside it, stop, and hold still.';
+    m.tip = 'Tap it on the chart to steer there. Beside it, come up near the surface, stop, and hold still.';
   } else if (p.kind === 'strait') {
     sweep(
       [

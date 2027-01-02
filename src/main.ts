@@ -353,7 +353,7 @@ const line = (q: Said) =>
   kestrel = () => {
     const t = save.tour!,
       l = t.met || t.leg ? tricks(t.habits) : [];
-    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? `Right behind you. It will be at the next stop${places(t).some((p) => !meets(t, p)) ? ', unless you go where it cannot follow' : ''}.` : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'It knows where you are going. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
+    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? `Right behind you. It will be at the next stop${places(t).some((p) => !meets(t, p)) ? ', unless you go where it cannot follow' : ''}.` : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'Took a shorter way, and is ahead of you. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
   };
 /** On the briefing page: who else is coming. */
 function waiting() {
@@ -421,7 +421,7 @@ function tourPage() {
     <section class="side"><div class="chat">${said.map(line).join('')}</div>
       <div class="bars">${bar('Hull', t.hull, 100, `${t.hull}%`, t.hull < 50)}${bar('Crew', 100 - t.tired, 100, t.tired < 30 ? 'Fresh' : t.tired < 55 ? 'Steady' : tired < 0.5 ? 'Tired' : 'Worn out', tired > 0)}${bar('Torpedoes', t.torps, 10, String(t.torps), t.torps < 3)}${bar('Decoys', t.decoys, 5, String(t.decoys))}</div>
       ${tired ? '<p class="note">A tired crew hears less and loads more slowly.</p>' : ''}
-      ${t.leg ? `<div class="rest"><button data-do="sleep"><b>Lie still and sleep</b><i>The crew rests. The Kestrel gains a day.</i></button><button data-do="mend"${t.hull >= 100 ? ' disabled' : ''}><b>Lie still and mend</b><i>Hull repairs. The Kestrel gains a day.</i></button></div>` : ''}
+      ${t.leg ? `<div class="rest"><button data-do="sleep"><b>Lie still and sleep</b><i>The crew rests. The Kestrel gains a day.</i></button><button data-do="mend"${t.hull >= 100 ? ' disabled' : ''}><b>Lie still and mend</b><i>${t.hull >= 100 ? 'Nothing to mend.' : 'Hull repairs. The Kestrel gains a day.'}</i></button></div>` : ''}
       ${kestrel()}<div class="crew">${crew}</div><button class="quiet" data-do="giveup">End this patrol</button></section></div>`,
   );
 }
@@ -941,7 +941,15 @@ drag(chart.canvas, {
   pinch: (f, x, y) => chart.zoom(f, x, y),
   tap: (x, y) => {
     const c = chart.at(x, y, w);
-    if (c && c !== chart.picked) chart.picked = c;
+    const q = w.contacts.get(c);
+    // A raft is somewhere to go, so one tap is enough
+    if (q && w.friend(q)) {
+      chart.picked = c;
+      halt();
+      w.steerTo(q.belief.mx, q.belief.mz);
+      audio.play('tick');
+      note(w.gear === 0 ? 'Course set. Choose a speed to move.' : 'Steering for it.', 'amber');
+    } else if (c && c !== chart.picked) chart.picked = c;
     else {
       const p = chart.world2(x, y);
       halt();
@@ -1313,10 +1321,16 @@ function refresh() {
   for (const k of w.torps) {
     const at = eta.get(k.id);
     if (k.mine && at)
-      slip.push(`<p class="on">Torpedo <em>${at > w.t + 0.5 ? `${Math.ceil(at - w.t)} s to run` : 'any moment now'}</em></p>`);
+      slip.push(`<p class="on">Torpedo <em>${at > w.t + 0.5 ? `${Math.ceil(at - w.t)} s to run` : at > w.t - 12 ? 'any moment now' : 'went past, still searching'}</em></p>`);
   }
   if (w.squall > 0.4)
     slip.push(`<p class="on">${w.plan.sea.ice ? 'The ice is grinding' : 'Rain above'} <em>nobody hears far</em></p>`);
+  const raft = w.holding ? undefined : [...w.contacts.values()].find((q) => w.friend(q)),
+    off = raft ? Math.hypot(raft.belief.mx - y.x, raft.belief.mz - y.z) : 1e9;
+  if (off < 320 && w.plan.goals.some((g, i) => g.kind === 'rescue' && !w.done[i]))
+    slip.push(
+      `<p class="on hold">${off > 70 ? (y.depth > SCOPE + 2 ? 'Come up as you get close' : 'Go right up to it') : y.depth > SCOPE + 2 ? `Come up to ${SCOPE} m` : 'Now stop'}</p>`,
+    );
   if (w.holding) slip.push(`<p class="on hold">Hold still <em>${Math.ceil(20 - w.holding)}</em></p>`);
   put('.goals', slip.join(''));
   const noisy = w.heardAt();

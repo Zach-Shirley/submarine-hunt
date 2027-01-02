@@ -326,7 +326,9 @@ export class Chart {
   draw(w: World, now: number, real: number) {
     const c = this.c,
       y = w.you;
-    this.met ||= w.contacts.size > 0;
+    // A raft or supply boat stays marked until it is the raft itself that is heard
+    const waits = w.plan.goals.some((g, i) => g.kind === 'rescue' && !w.done[i]);
+    this.met ||= waits ? [...w.contacts.values()].some((c) => w.friend(c) && c.belief.spread < 220) : w.contacts.size > 0;
     if (this.auto) this.fit(w, 1 - Math.exp(-real * 1.8));
     this.ground(w);
     const X = this.sx(y.x),

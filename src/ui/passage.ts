@@ -185,7 +185,7 @@ export function passage(canvas: HTMLCanvasElement, t: Tour, W: number, H: number
   // The Kestrel, as many days behind as it is
   const path: Pin[] = [HARBOUR, ...t.log];
   {
-    const b = path[Math.max(0, path.length - 1 - Math.max(0, t.lead))],
+    const b = path[Math.max(0, path.length - 1 - Math.max(0, !t.met && t.leg >= 2 ? 0 : t.lead))],
       x = X(b.x) - (path.length > 1 ? 16 : -62),
       y = Y(b.y) + (path.length > 1 ? 24 + (t.lead <= 0 ? 4 : 0) : 40);
     g.strokeStyle = 'rgba(20,26,34,.75)';

@@ -281,6 +281,45 @@ if (all || process.env.ONLY === 'tour') {
   await p.close();
   console.log('ok  every kind of water draws');
 }
+// A life raft: marked until it is heard, one tap steers to it, and the words say how to take people aboard
+if (all || process.env.ONLY === 'tour' || process.env.ONLY === 'raft') {
+  const p = await open(1280, 720),
+    at = await hunt(
+      p,
+      `(() => { for (let seed = 1; seed < 90; seed++) for (let leg = 2; leg < 5; leg++) { const i = h.places({ seed, leg }).findIndex((q) => q.kind === 'rafts' && q.water !== 'ice'); if (i >= 0) return { seed, leg, i }; } })()`,
+    );
+  await hunt(p, `h.stop({ seed: ${at.seed}, leg: ${at.leg}, lead: 2, met: 1 }, ${at.i})`);
+  await hunt(p, `h.skip(20)`);
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: 'shots/raft-far.png' });
+  // Put the boat where a player who sails to the mark would be, and wait to hear it
+  await hunt(
+    p,
+    `(() => { const r = h.world.boats.find((b) => b.kind === 'raft'); for (const b of h.world.boats) if (b !== r && b !== h.world.you) b.gone = true; h.world.you.x = r.x - 260; h.world.you.z = r.z + 60; h.world.you.depth = h.world.you.want = 50; })()`,
+  );
+  for (let i = 0; i < 20 && !(await hunt(p, `[...h.world.contacts.values()].some((c) => h.world.friend(c))`)); i++) await hunt(p, 'h.skip(6)');
+  const spot = await hunt(
+    p,
+    `(() => { const c = [...h.world.contacts.values()].find((c) => h.world.friend(c)), k = document.querySelector('.chart canvas, canvas.chart').getBoundingClientRect(); return { x: k.x + h.chart.sx(c.belief.mx), y: k.y + h.chart.sy(c.belief.mz) }; })()`,
+  );
+  await p.mouse.click(spot.x, spot.y);
+  assert.ok(await hunt(p, `!!h.world.goto || Math.hypot(h.world.you.x - h.world.boats.find((b) => b.kind === 'raft').x, h.world.you.z - h.world.boats.find((b) => b.kind === 'raft').z) < 80`), 'one tap steers for the raft');
+  await hunt(p, 'h.skip(1)');
+  const near = (off: number, depth: number) =>
+    hunt(
+      p,
+      `(() => { const y = h.world.you, r = h.world.boats.find((b) => b.kind === 'raft'), c = [...h.world.contacts.values()].find((c) => h.world.friend(c)); c.belief.fromFix(r.x, r.z, 15, 0); y.x = r.x - ${off}; y.z = r.z; y.depth = ${depth}; h.skip(0.1); })()`,
+    );
+  await near(200, 50);
+  assert.match(await p.innerText('.goals'), /Come up as you get close/);
+  await near(30, 50);
+  assert.match(await p.innerText('.goals'), /Come up to 13 m/);
+  await near(30, 13);
+  assert.match(await p.innerText('.goals'), /Now stop/);
+  await p.screenshot({ path: 'shots/raft-near.png' });
+  await p.close();
+  console.log('ok  a life raft can be found, steered to and boarded from the words on screen');
+}
 for (const [w, h] of [
   [375, 812],
   [812, 375],
