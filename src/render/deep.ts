@@ -509,7 +509,7 @@ export class Deep {
         continue;
       }
       if (!m) {
-        m = makeModel(b.kind, b.id, this.mats);
+        m = makeModel(b.look ?? b.kind, b.id, this.mats);
         this.models.set(b.id, m);
         this.scene.add(m.group);
       }

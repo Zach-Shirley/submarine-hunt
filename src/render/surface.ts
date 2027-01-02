@@ -312,7 +312,7 @@ export class Surface {
         continue;
       }
       if (!s) {
-        s = { m: makeModel(b.kind, b.id, this.mats), roll: Math.random() * 6, fire: 0 };
+        s = { m: makeModel(b.look ?? b.kind, b.id, this.mats), roll: Math.random() * 6, fire: 0 };
         this.scene.add(s.m.group);
         this.shown.set(b.id, s);
       }

@@ -2,16 +2,19 @@
 import { Belief } from './belief.ts';
 import { TAU, bearing, clamp, clock, gauss, lerp, rng, wind, wrap, type Rng } from './math.ts';
 import { Mind } from './mind.ts';
+import { Watch, tricks, type Trick } from './rival.ts';
 import { Sea } from './sea.ts';
-import { BLAST, LAUNCH, PING, VOICES, blur, echoOdds, echoReach, excess, fade, loud, mix, reach, type Voice } from './sound.ts';
+import { BLAST, ECHO, LAUNCH, PING, VOICES, blur, echoOdds, echoReach, excess, fade, loud, mix, reach, type Voice } from './sound.ts';
 import {
   LEVELS,
+  PLAIN,
   type Boat,
   type Charge,
   type Contact,
   type Decoy,
   type Event,
   type EventKind,
+  type Fit,
   type Frame,
   type Kind,
   type Level,
@@ -109,17 +112,27 @@ export class World {
   private snap = 0;
   private next = 1;
   private n = 0;
-  constructor(m: Mission, level: LevelId, seed = 1) {
+  fit: Fit;
+  /** What enemy crews noticed about how you behave. */ watch = new Watch();
+  /** What Ravn does this time. */ tricks: Trick[] = [];
+  private mended = 0;
+  private wet = false;
+  constructor(m: Mission, level: LevelId, seed = 1, fit: Partial<Fit> = {}) {
     this.plan = m;
+    this.fit = { ...PLAIN, ...fit };
+    if (this.fit.habits) this.tricks = tricks(this.fit.habits);
     this.level = LEVELS[level];
     this.sea = new Sea(m.sea);
     this.r = rng(seed * 7919 + 13);
     this.done = m.goals.map(() => false);
     this.left = m.you.torps + (m.you.torps ? this.level.extra : 0);
     this.decoysLeft = m.you.decoys;
+    if (this.fit.torps >= 0) this.left = this.fit.torps;
+    if (this.fit.decoys >= 0) this.decoysLeft = this.fit.decoys;
     this.you = this.boat('sub', m.you.x, m.you.z, m.you.h, SPEEDS[m.you.speed]);
     this.you.depth = this.you.wantD = m.you.depth;
     this.you.foe = false;
+    this.you.hull = this.fit.hull;
     this.gear = m.you.speed;
     this.fleet = new Mind(-1, this.r, this.level.notice);
     this.minds.push(this.fleet);
@@ -139,6 +152,10 @@ export class World {
       b.sharp = (f.sharp ?? 0) + this.level.ears;
       b.torps = f.torps ?? 0;
       b.charges = Math.round(b.charges * (f.load ?? 1));
+      b.rival = f.rival ?? false;
+      b.slips = f.slips ?? false;
+      b.look = f.look;
+      b.hull = f.hits ?? b.hull;
       if (f.kind === 'hunter') {
         b.depth = b.wantD = f.depth ?? 90;
         this.minds.push(new Mind(b.id, this.r, this.level.notice));
@@ -196,6 +213,9 @@ export class World {
       target: false,
       hunting: false,
       flee: 0,
+      rival: false,
+      retired: false,
+      slips: false,
     };
     this.boats.push(b);
     return b;
@@ -209,20 +229,33 @@ export class World {
   alive(b: Boat | undefined): b is Boat {
     return !!b && !b.sunk && !b.gone;
   }
+  /** Rain on the surface, or ice grinding, 0 to 1. */
+  get squall() {
+    return this.sea.squall(this.t);
+  }
   get ambient() {
-    return this.roar > 0 ? mix(this.plan.sea.ambient, 20 + this.roar) : this.plan.sea.ambient;
+    const p = this.plan.sea,
+      a = p.ambient + (p.squall ? p.squall.add * this.squall : 0);
+    return this.roar > 0 ? mix(a, 20 + this.roar) : a;
   }
   /** How loud your boat is right now. */
   get noise() {
-    return loud('sub', this.you.v, this.rattle + this.bump);
+    return loud('sub', this.you.v, this.rattle + this.bump + this.fit.hush);
   }
   get rattle() {
-    return this.you.hull < 60 ? (60 - this.you.hull) * 0.12 : 0;
+    return this.you.hull < 60 ? (60 - this.you.hull) * 0.12 * this.fit.rattle : 0;
   }
   /** How far off a listening warship at patrol speed could notice you, if it is above the cold layer. */
   heardAt(v = this.you.v, extra = this.rattle + this.bump) {
     const y = this.you;
-    return reach(loud('sub', v, extra), 'escort', 6, this.ambient, this.level.ears, this.sea.layered(y.depth, 5));
+    return reach(
+      loud('sub', v, extra + this.fit.hush + (this.sea.echoes(y.depth) ? ECHO : 0)),
+      'escort',
+      6,
+      this.ambient,
+      this.level.ears,
+      this.sea.layered(y.depth, 5, y.x, y.z),
+    );
   }
   // --- Orders
   setGear(g: number) {
@@ -294,7 +327,7 @@ export class World {
     if (!c || k < 0 || this.left <= 0 || this.result) return false;
     const y = this.you,
       a = this.aim(c);
-    this.tubes[k] = this.t + 26;
+    this.tubes[k] = this.t + this.fit.reload;
     this.left--;
     this.fired++;
     this.launch(y, true, id, a.x, a.z, c.kind === 'hunter' ? clamp(y.depth, 30, 150) : 6, Math.max(220, a.far - 620));
@@ -381,6 +414,10 @@ export class World {
     c.known = true;
     const n = [...this.contacts.values()].filter((o) => o.known && o.kind === c.kind).length,
       many = this.boats.filter((b) => b.kind === c.kind).length > 1;
+    if (this.find(c.id)?.rival) {
+      c.label = 'Kestrel';
+      return;
+    }
     c.label = many ? `${NAMES[c.kind]} ${n}` : (this.find(c.id)?.name ?? NAMES[c.kind]);
   }
   /** A noise loud enough for everyone, at its known loudness. */
@@ -394,7 +431,7 @@ export class World {
         if (!this.listens(b, m)) continue;
         const q = excess(
           this.sea,
-          { kind: b.kind as Voice, x: b.x, z: b.z, depth: deep(b), v: b.v, sharp: b.sharp },
+          { kind: b.kind as Voice, x: b.x, z: b.z, depth: deep(b), v: b.v, sharp: b.sharp, low: this.trick(b, 'low') > 0 },
           x,
           z,
           depth,
@@ -486,8 +523,36 @@ export class World {
     return b.name === NAMES[b.kind] ? `A ${b.name.toLowerCase()}` : b.name;
   }
   private listens(b: Boat, m: Mind) {
-    if (!this.alive(b) || !b.foe || b === this.you) return false;
+    if (!this.alive(b) || !b.foe || b === this.you || b.retired) return false;
     return m.who < 0 ? isShip(b) : b.id === m.who;
+  }
+  /** What the Kestrel does about a habit of yours: 0 when it does nothing. Other ships never do. */
+  private trick(b: Boat, id: Trick['id']) {
+    return b.rival ? (this.tricks.find((q) => q.id === id)?.way ?? 0) : 0;
+  }
+  private weather() {
+    const s = this.squall > 0.5;
+    if (s === this.wet) return;
+    this.wet = s;
+    const ice = !!this.plan.sea.ice;
+    this.say(
+      'weather',
+      s
+        ? ice
+          ? 'The ice is grinding. Nobody can hear far now.'
+          : 'Heavy rain above. Nobody can hear far now.'
+        : ice
+          ? 'The ice is still again. Go quietly.'
+          : 'The rain has passed. Go quietly.',
+    );
+  }
+  /** The engineer patches the hull while nobody is hunting you. */
+  private patch(dt: number) {
+    const y = this.you;
+    if (!this.fit.mend || y.hull >= 100 || this.gear > 1 || this.mended > 15 || this.charges.length || this.fleet.belief || y.sunk) return;
+    const n = (this.fit.mend / 60) * dt;
+    this.mended += n;
+    y.hull = Math.min(100, y.hull + n);
   }
   // --- One step
   step() {
@@ -508,6 +573,8 @@ export class World {
       this.listen(1);
       for (const b of this.boats) if (this.alive(b) && b !== this.you && b.kind !== 'raft') this.think(b, 1);
       this.goals(1);
+      this.weather();
+      this.patch(1);
     }
     if ((this.snap += dt) >= 2 - 1e-6) {
       this.snap = 0;
@@ -557,7 +624,7 @@ export class World {
       return;
     }
     const sub = b.kind === 'sub' || b.kind === 'hunter',
-      top = (TURN[b.kind] * Math.PI) / 180,
+      top = (TURN[b.kind] * Math.PI * (b === this.you ? this.fit.turn : 1)) / 180,
       turn = wrap(b.wantH - b.h),
       rate = top * clamp(b.v / 5, sub ? 0.12 : 0.3, 1);
     b.h = wrap(b.h + clamp(turn * 0.6, -rate, rate) * dt);
@@ -604,7 +671,7 @@ export class World {
   // --- Hearing
   private listen(dt: number) {
     const y = this.you,
-      ear = { kind: 'sub' as Voice, x: y.x, z: y.z, depth: y.depth, v: y.v };
+      ear = { kind: 'sub' as Voice, x: y.x, z: y.z, depth: y.depth, v: y.v, sharp: this.fit.ears };
     // What you hear
     if (!y.sunk)
       for (const b of this.boats) {
@@ -645,8 +712,10 @@ export class World {
           }
           c.log.push({ t: this.t, x: y.x, z: y.z, b: m });
           if (c.log.length > 90) c.log.shift();
-          if (!c.known && c.heard > 7) {
+          if (!c.known && c.heard > this.fit.names) {
             this.name(c);
+            if (b.rival) this.say('rival', `I know that propeller. It is the Kestrel, ${wind(m)}.`, { id: b.id, b: m });
+            else
             this.say('classed', `That sound is a ${NAMES[b.kind].toLowerCase()}, ${wind(m)}.`, { id: b.id, b: m });
           }
         } else if (c && !c.lost && this.t - c.last > 25) {
@@ -683,7 +752,15 @@ export class World {
       if (y.sunk) continue;
       for (const b of this.boats) {
         if (!this.listens(b, m)) continue;
-        const me = { kind: b.kind as Voice, x: b.x, z: b.z, depth: deep(b), v: b.v, sharp: b.sharp },
+        const me = {
+            kind: b.kind as Voice,
+            x: b.x,
+            z: b.z,
+            depth: deep(b),
+            v: b.v,
+            sharp: b.sharp,
+            low: this.trick(b, 'low') > 0,
+          },
           d = Math.hypot(b.x - y.x, b.z - y.z);
         let q = excess(this.sea, me, y.x, y.z, y.depth, this.noise, this.ambient),
           sx = y.x,
@@ -698,13 +775,14 @@ export class World {
                   : 'heard you';
         // A decoy nearby drowns you out
         for (const k of this.decoys) {
-          if (!k.mine) continue;
+          if (!k.mine || this.trick(b, 'decoy')) continue;
           const u = excess(this.sea, me, k.x, k.z, k.depth, VOICES.decoy.still, this.ambient);
           if (u > q + 2 && u > 0) {
             q = u;
             sx = k.x;
             sz = k.z;
             why = 'heard your decoy';
+            this.watch.decoy(this.t);
           }
         }
         if (q > 0 && this.r() < clamp(0.35 + q / 7, 0, 1)) {
@@ -785,11 +863,17 @@ export class World {
         { x: b.x, z: b.z, depth: deep(b) },
         { x: y.x, z: y.z, depth: y.depth, h: y.h, v: y.v, small: true },
         base,
+        this.trick(b, 'low') > 0,
       );
     const under = b.kind === 'hunter' ? 0 : y.depth;
     if (this.r() < echoOdds(d, e.r, under)) {
-      const sd = 22 + d * 0.02;
-      if (m.find(this.t, y.x + gauss(this.r) * sd, y.z + gauss(this.r) * sd, sd, y.depth, 16))
+      const sd = 22 + d * 0.02,
+        fx = y.x + gauss(this.r) * sd,
+        fz = y.z + gauss(this.r) * sd;
+      const fresh = m.find(this.t, fx, fz, sd, y.depth, 16);
+      // What they write down is the echo, with its error, not the truth
+      this.watch.found(this.t, fx, fz, m.depth, this.sea.layerAt(fx, fz));
+      if (fresh)
         this.told(m, 'fixed', b, 'found you with a ping', d);
       return;
     }
@@ -805,6 +889,15 @@ export class World {
   }
   // --- Enemy decisions, once a second
   private think(b: Boat, dt: number) {
+    if (b.retired) {
+      b.wantH = bearing(0, 0, b.x, b.z);
+      b.wantV = 13;
+      if (Math.hypot(b.x - this.you.x, b.z - this.you.z) > 4200) {
+        b.gone = true;
+        this.contacts.delete(b.id);
+      }
+      return;
+    }
     if (b.kind === 'hunter') return this.hunterThink(b);
     if (!b.foe) return;
     const m = this.fleet;
@@ -835,7 +928,7 @@ export class World {
     }
     // Those with charges left, and not too far from the ships they guard, may join the hunt
     const all = this.boats.filter((o) => {
-        if (o.kind !== 'escort' || !this.alive(o) || o.charges <= 0) return false;
+        if (o.kind !== 'escort' || !this.alive(o) || o.charges <= 0 || o.retired) return false;
         const w = o.ward > 0 ? this.find(o.ward) : undefined;
         return !this.alive(w) || Math.hypot(w.x - o.x, w.z - o.z) < (w.kind === 'flagship' ? 3800 : 3200);
       }),
@@ -873,7 +966,11 @@ export class World {
         const sure = m.depthSure,
           bed = this.sea.floor(b.x, b.z) - 2,
           // Without a recent ping they do not know how deep you are, so they spread the charges
-          set = clamp(sure > 38 ? 25 + this.r() * 130 : m.depth + gauss(this.r) * sure * 0.6, 14, bed);
+          set = clamp(
+            sure > 38 ? 25 + this.r() * 130 : m.depth + gauss(this.r) * sure * 0.6 + this.trick(b, 'depth') * 24,
+            14,
+            bed,
+          );
         // Thrown to the left, over the stern and to the right in turn
         const side = ((b.charges % 3) - 1) * 32;
         this.charges.push({
@@ -911,13 +1008,19 @@ export class World {
       b.phase = 'attack';
       // With two of them, each takes one side of the guess
       const pal = this.boats.find((o) => o !== b && this.alive(o) && o.kind === 'escort' && o.hunting && o.charges > 0),
-        wide = pal ? (b.id < pal.id ? -1 : 1) * Math.min(48, d * 0.4) : 0,
+        // The Kestrel leads to the side you usually turn to
+        wide = this.trick(b, 'turn')
+          ? this.trick(b, 'turn') * Math.min(44, d * 0.5)
+          : pal
+            ? (b.id < pal.id ? -1 : 1) * Math.min(48, d * 0.4)
+            : 0,
         run = bearing(b.x, b.z, B.mx + B.mvx * s, B.mz + B.mvz * s);
       b.wantH = bearing(b.x, b.z, B.mx + B.mvx * s + Math.cos(run) * wide, B.mz + B.mvz * s + Math.sin(run) * wide);
       b.wantV = PACE.escort;
       if (Math.hypot(B.mx + B.mvx * (sink + 2) - b.x, B.mz + B.mvz * (sink + 2) - b.z) < 40 + Math.abs(wide)) {
         b.phase = 'drop';
         b.until = this.t + 6;
+        this.watch.attack(this.t, B, m.depth, m.depthSure < 30);
       } else if (this.t > b.nextPing && d > 90) this.foePing(b, m, 8); // keeps the echo fresh on the way in
       return;
     }
@@ -1162,7 +1265,15 @@ export class World {
     this.hits++;
     b.hull--;
     const c = this.contacts.get(b.id),
-      n = c?.known ? c.label : NAMES[b.kind];
+      n = b.rival ? 'The Kestrel' : c?.known ? c.label : NAMES[b.kind];
+    if (b.hull <= 0 && b.slips) {
+      b.hull = 1;
+      b.retired = true;
+      b.hunting = false;
+      b.v *= 0.5;
+      this.say('hit', 'Hit! The Kestrel is burning, and turns for home.', { x: b.x, z: b.z, id: b.id, size: 1 });
+      return;
+    }
     if (b.hull > 0) {
       b.v *= 0.5;
       b.pace *= 0.7;
@@ -1171,7 +1282,7 @@ export class World {
     }
     b.sunk = this.t;
     b.wantV = 0;
-    this.say('sunk', `Hit! ${b.name === NAMES[b.kind] ? n : b.name} is sinking.`, { x: b.x, z: b.z, id: b.id, size: 1 });
+    this.say('sunk', `Hit! ${b.rival ? 'The Kestrel' : b.name === NAMES[b.kind] ? n : b.name} is sinking.`, { x: b.x, z: b.z, id: b.id, size: 1 });
   }
   private blast(x: number, z: number, depth: number, size: number) {
     this.roar = Math.max(this.roar, 26 * size);
@@ -1239,17 +1350,22 @@ export class World {
         if (!ok && !this.left && !this.torps.some((k) => k.mine))
           return this.end(false, 'You have no torpedoes left, and the target is still afloat.');
       } else if (g.kind === 'reach') ok = Math.hypot(g.x - y.x, g.z - y.z) < g.r;
+      else if (g.kind === 'home') ok = Math.hypot(g.x - y.x, g.z - y.z) < g.r || this.boats.some((b) => b.rival && b.sunk);
       else if (g.kind === 'rescue') {
         const raft = this.boats.find((b) => b.kind === 'raft' && this.alive(b) && Math.hypot(b.x - y.x, b.z - y.z) < 75);
         if (raft && y.v < 1.2 && y.depth < SCOPE + 2) {
-          if (!this.holding) this.say('info', 'Hatch open. Hold still while they climb aboard.');
+          if (!this.holding)
+            this.say(
+              'info',
+              g.supply ? 'Hatch open. Hold still while we load.' : 'Hatch open. Hold still while they climb aboard.',
+            );
           this.holding += dt;
           if (this.holding >= 20) {
             raft.gone = true;
             this.contacts.delete(raft.id);
             this.saved++;
             this.holding = 0;
-            this.say('goal', this.saved < g.need ? 'They are aboard. One more raft to find.' : 'Everyone is aboard.');
+            this.say('goal', g.supply ? 'Everything is aboard.' : this.saved < g.need ? 'They are aboard. One more raft to find.' : 'Everyone is aboard.');
           }
         } else this.holding = 0;
         ok = this.saved >= g.need;
@@ -1257,10 +1373,10 @@ export class World {
         const free = this.minds.every((m) => !m.belief) && !this.torps.some((k) => !k.mine);
         const clear = this.boats.every(
           (b) =>
-            !this.alive(b) || !b.foe || (b.kind !== 'escort' && b.kind !== 'hunter') || Math.hypot(b.x - y.x, b.z - y.z) > 2300,
+            !this.alive(b) || b.retired || !b.foe || (b.kind !== 'escort' && b.kind !== 'hunter') || Math.hypot(b.x - y.x, b.z - y.z) > 2300,
         );
         this.slipped = free || clear || this.slipped >= 99 ? this.slipped + dt : 0;
-        ok = this.slipped >= 12 || !this.boats.some((b) => this.alive(b) && (b.kind === 'escort' || b.kind === 'hunter'));
+        ok = this.slipped >= 12 || !this.boats.some((b) => this.alive(b) && !b.retired && (b.kind === 'escort' || b.kind === 'hunter'));
       }
       if (ok) {
         this.done[i] = true;

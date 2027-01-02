@@ -1,4 +1,5 @@
 import type { Belief } from './belief.ts';
+import type { Habits } from './rival.ts';
 import type { SeaPlan } from './sea.ts';
 
 export type Kind = 'sub' | 'hunter' | 'escort' | 'flagship' | 'freighter' | 'tanker' | 'trawler' | 'raft';
@@ -53,6 +54,33 @@ export const LEVELS: Record<LevelId, Level> = {
     charges: 32,
   },
 };
+/** What the boat and its crew bring into a mission. Everything is plain unless a long patrol says otherwise. */
+export interface Fit {
+  hull: number;
+  /** Exact numbers aboard, or -1 for what the mission gives. */ torps: number;
+  decoys: number;
+  /** Better hearing. */ ears: number;
+  /** Seconds to load a tube. */ reload: number;
+  /** Added to your noise. */ hush: number;
+  /** How much tighter you turn. */ turn: number;
+  /** Seconds of listening to name a sound. */ names: number;
+  /** Hull mended each minute while slow and left alone. */ mend: number;
+  /** How much of the noise of a damaged hull is left. */ rattle: number;
+  habits: Habits | null;
+}
+export const PLAIN: Fit = {
+  hull: 100,
+  torps: -1,
+  decoys: -1,
+  ears: 0,
+  reload: 26,
+  hush: 0,
+  turn: 1,
+  names: 7,
+  mend: 0,
+  rattle: 1,
+  habits: null,
+};
 export interface Boat {
   id: number;
   kind: Kind;
@@ -89,6 +117,10 @@ export interface Boat {
   target: boolean;
   hunting: boolean;
   flee: number;
+  /** The Kestrel. */ rival: boolean;
+  /** Hit and sailing home: out of the fight. */ retired: boolean;
+  /** Retires when beaten, to come back later. */ slips: boolean;
+  /** Drawn as something else. */ look?: Kind;
 }
 export interface Contact {
   id: number;
@@ -168,6 +200,8 @@ export type EventKind =
   | 'goal'
   | 'creak'
   | 'decoy'
+  | 'weather'
+  | 'rival'
   | 'end';
 export interface Event {
   t: number;
@@ -183,7 +217,9 @@ export interface Event {
 export type Goal =
   | { kind: 'sink'; text: string; ids?: number[]; need: number }
   | { kind: 'reach'; text: string; x: number; z: number; r: number }
-  | { kind: 'rescue'; text: string; need: number }
+  /** Get there, or sink the Kestrel. */
+  | { kind: 'home'; text: string; x: number; z: number; r: number }
+  | { kind: 'rescue'; text: string; need: number; supply?: boolean }
   | { kind: 'slip'; text: string };
 export interface FoePlan {
   kind: Kind;
@@ -203,6 +239,10 @@ export interface FoePlan {
   torps?: number;
   /** Share of the usual load of depth charges. */ load?: number;
   sharp?: number;
+  /** Captain Ravn's ship. `slips` means it will not sink this time, only sail away. */ rival?: boolean;
+  slips?: boolean;
+  hits?: number;
+  look?: Kind;
 }
 export interface Mission {
   id: string;
@@ -217,6 +257,7 @@ export interface Mission {
   goals: Goal[];
   /** Where headquarters last saw something, shown on the chart. */ report?: { x: number; z: number; r: number; text: string };
   teach?: boolean;
+  /** Said when the place is reached. */ wonText?: string;
 }
 export interface Oval {
   x: number;

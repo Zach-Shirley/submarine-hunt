@@ -21,6 +21,7 @@ export const LAYER = 13,
   WALL = 26,
   PING = 88,
   LAUNCH = 52,
+  ECHO = 5,
   BLAST = 96;
 export const loud = (k: Voice, v: number, extra = 0) => VOICES[k].still + VOICES[k].pace * Math.abs(v) + extra;
 /** How much a sound fades over a distance. */
@@ -33,14 +34,17 @@ export interface Ear {
   depth: number;
   v: number;
   /** Difficulty and gear. */ sharp?: number;
+  /** Has a sonar hanging below the cold layer. */ low?: boolean;
 }
 /** How far a sound stands above everything else a listener hears. Above 0 it can be noticed. */
 export function excess(sea: Sea, e: Ear, x: number, z: number, depth: number, level: number, ambient: number): number {
   const v = VOICES[e.kind],
     r = Math.hypot(x - e.x, z - e.z, depth - e.depth);
   let q = level - fade(r) - mix(ambient, v.self + v.selfPace * Math.abs(e.v)) + v.ears + (e.sharp ?? 0);
+  if (sea.echoes(e.depth)) q += ECHO;
+  if (sea.echoes(depth)) q += ECHO;
   if (q < 0) return q;
-  if (sea.layered(depth, e.depth)) q -= LAYER;
+  if (sea.layered(depth, e.depth, x, z, e.x, e.z)) q -= e.low ? LAYER * 0.35 : LAYER;
   if (q > 0 && sea.blocked(e.x, e.depth, e.z, x, depth, z)) q -= WALL;
   return q;
 }
@@ -66,6 +70,7 @@ export function echoReach(
   by: { x: number; z: number; depth: number },
   to: { x: number; z: number; depth: number; h: number; v: number; small: boolean },
   base: number,
+  low = false,
 ): { r: number; hid: string } {
   let r = base,
     hid = '';
@@ -73,7 +78,7 @@ export function echoReach(
     r *= k;
     if (k < 0.7) hid = why;
   };
-  if (sea.layered(by.depth, to.depth)) cut(to.small ? 0.36 : 0.6, 'the cold layer');
+  if (sea.layered(by.depth, to.depth, by.x, by.z, to.x, to.z)) cut(low ? 0.75 : to.small ? 0.36 : 0.6, 'the cold layer');
   if (to.small) {
     const up = sea.floor(to.x, to.z) - to.depth;
     if (up < 14 && Math.abs(to.v) < 1.2) cut(0.26, 'the seabed');

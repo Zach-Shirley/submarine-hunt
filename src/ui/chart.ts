@@ -92,6 +92,14 @@ export class Chart {
         let R = 9 + sh * 46 + relief + grain,
           G = 17 + sh * 44 + relief + grain,
           B = 23 + sh * 36 + relief + grain;
+        // Blue where the cold line comes up high, when it slopes
+        if (w.plan.sea.tilt) {
+          const l = w.sea.layerAt((i / n - 0.5) * 2 * s, (j / n - 0.5) * 2 * s),
+            k = clamp((w.plan.sea.layer - l) / w.plan.sea.tilt, -1, 1);
+          R -= k > 0 ? 6 * k : 0;
+          G += k > 0 ? 9 * k : 4 * k;
+          B += k > 0 ? 48 * k : 6 * k;
+        }
         R += 20 * line;
         G += 25 * line;
         B += 26 * line;
@@ -258,7 +266,7 @@ export class Chart {
       c.globalAlpha = 1;
     }
     for (const [i, g] of w.plan.goals.entries())
-      if (g.kind === 'reach' && !w.done[i]) {
+      if ((g.kind === 'reach' || g.kind === 'home') && !w.done[i]) {
         c.strokeStyle = BONE;
         c.lineWidth = 2;
         c.setLineDash([8, 6]);
@@ -266,7 +274,7 @@ export class Chart {
         c.arc(this.sx(g.x), this.sy(g.z), g.r / this.k, 0, TAU);
         c.stroke();
         c.setLineDash([]);
-        this.tag('Get here', this.sx(g.x), this.sy(g.z), g.r / this.k + 12, BONE, 15, 1);
+        this.tag(g.kind === 'home' ? 'Home' : 'Get here', this.sx(g.x), this.sy(g.z), g.r / this.k + 12, BONE, 15, 1);
       }
   }
   private sub(x: number, y: number, h: number, color: string, s = 1) {

@@ -73,7 +73,7 @@ export class Captain {
       g = w.plan.goals[i];
     if (!g) return;
     const off = (a: number) => (S === 'careful' ? 0 : (this.r() - 0.5) * a),
-      layer = w.plan.sea.layer,
+      layer = w.sea.layerAt(y.x, y.z),
       hide = layer ? layer + (S === 'careful' ? 35 : 12) : S === 'careful' ? 110 : 60,
       war = [...w.contacts.values()].filter((c) => (c.kind === 'escort' || c.kind === 'hunter') && w.t - c.last < 60),
       near = war.map((c) => Math.hypot(c.belief.mx - y.x, c.belief.mz - y.z)).sort((a, b) => a - b)[0] ?? 9e9,
@@ -92,7 +92,7 @@ export class Captain {
       };
     // Under the ice, or among mines, keep below them
     const low = w.plan.mines ? 72 : w.plan.sea.ice ? 68 : 0;
-    if (g.kind === 'reach') {
+    if (g.kind === 'reach' || g.kind === 'home') {
       w.setDepth(S === 'reckless' ? 40 : hide);
       w.setGear(quiet);
       go(g.x, g.z, 0.5);

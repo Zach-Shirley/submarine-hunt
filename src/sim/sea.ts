@@ -25,6 +25,10 @@ export interface SeaPlan {
   wrecks?: Wreck[];
   /** Sea noise in the background: 20 calm, 30 storm. */ ambient: number;
   /** Ice overhead, with openings. */ ice?: { holes: { x: number; z: number; r: number }[] };
+  /** The cold layer slopes: how far it rises on one side and sinks on the other. */ tilt?: number;
+  /** Two depths between which sound carries far. */ echo?: [number, number];
+  /** Passing noise that covers everything: rain on the surface, or grinding ice. Seconds between, seconds long, and how loud. */
+  squall?: { every: number; long: number; add: number; first: number };
   rain?: number;
   fog?: number;
   moon?: number;
@@ -84,10 +88,27 @@ export class Sea {
     }
     return false;
   }
-  /** Whether the cold layer lies between two depths. */
-  layered(a: number, b: number): boolean {
-    const l = this.plan.layer;
-    return l > 0 && a < l !== b < l;
+  /** Depth of the cold layer at a place; 0 when there is none. */
+  layerAt(x: number, z: number): number {
+    const p = this.plan;
+    return p.layer && p.tilt ? p.layer + p.tilt * clamp((noise(x / 1500, z / 1500, p.seed + 21) - 0.5) * 3.4, -1, 1) : p.layer;
+  }
+  /** Whether the cold layer lies between two things: depth and place of each. */
+  layered(a: number, b: number, ax = 0, az = 0, bx = ax, bz = az): boolean {
+    if (!this.plan.layer) return false;
+    return a < this.layerAt(ax, az) !== b < this.layerAt(bx, bz);
+  }
+  /** Inside the band of depths where sound carries far. */
+  echoes(d: number): boolean {
+    const e = this.plan.echo;
+    return !!e && d > e[0] && d < e[1];
+  }
+  /** How hard the rain or the ice is covering other sounds, 0 to 1. */
+  squall(t: number): number {
+    const q = this.plan.squall;
+    if (!q || t < q.first) return 0;
+    const k = (t - q.first) % q.every;
+    return k > q.long ? 0 : Math.min(smooth(0, 9, k), smooth(q.long, q.long - 9, k));
   }
   /** Nearest wreck closer than `r`. */
   wreck(x: number, z: number, r = 90): Wreck | null {

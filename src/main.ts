@@ -11,14 +11,19 @@ import { MISSIONS, missionById, patrol } from './sim/missions.ts';
 import { Sea } from './sim/sea.ts';
 import { FAST, LONG, Skip, unsafe } from './sim/skip.ts';
 import { LEVELS, type Event, type LevelId, type Mission } from './sim/types.ts';
+import { CREW, SPEAKER, WATER_LINES, level as grade, ravn, skill, talk, type CrewId, type Said } from './sim/crew.ts';
+import { tricks } from './sim/rival.ts';
+import { KINDS, LEGS, WATERS, fit, leg, meets, newTour, places, rank, rest as restDay, settle, tons, worn, type Place } from './sim/tour.ts';
 import { DT, NAMES, SCOPE, World, far } from './sim/world.ts';
 import { moments, verdict, type Moment } from './ui/after.ts';
 import { Audio } from './ui/audio.ts';
 import { onReturn } from './ui/back.ts';
 import { AMBER, BONE, Chart, RED, TEAL } from './ui/chart.ts';
 import { Coach } from './ui/coach.ts';
+import { face } from './ui/faces.ts';
 import { Gauge, Strip } from './ui/gauge.ts';
 import { ICONS } from './ui/icons.ts';
+import { passage } from './ui/passage.ts';
 import { load, store } from './ui/save.ts';
 
 const $ = <T extends HTMLElement>(q: string, at: ParentNode = document) => at.querySelector(q) as T,
@@ -30,7 +35,7 @@ const save = load(),
   touch = matchMedia('(pointer: coarse)').matches;
 const GEARS = ['Stop', 'Slow', 'Half', 'Full'],
   RATES = [1, 4, 8];
-type Screen = 'title' | 'missions' | 'brief' | 'game' | 'after';
+type Screen = 'tour' | 'title' | 'missions' | 'brief' | 'game' | 'after';
 let screen: Screen = 'title',
   stage: Stage,
   w: World,
@@ -60,7 +65,10 @@ let screen: Screen = 'title',
   endT = 0,
   playing = false,
   mapT = 0,
-  hold = 0;
+  hold = 0,
+  place: Place | null = null, // where the long patrol is now
+  settled = false,
+  told2: string[] = []; // what changed at the last stop
 const keys = new Set<string>();
 
 // --- The page
@@ -82,7 +90,7 @@ ui.innerHTML = `
   </div>
   <div class="say"><div class="goals"></div><div class="coach" hidden role="status"></div><div class="log" aria-live="polite"></div></div>
   <div class="desk">
-    <div class="strip"><canvas></canvas><span>Sounds by direction</span></div>
+    <div class="strip"><canvas aria-label="Listening: every sound by direction"></canvas><span>Listening</span></div>
     <div class="map"><canvas class="depth" aria-label="Depth"></canvas><div class="sheetmap"><canvas class="chart" aria-label="Chart"></canvas><button class="round small" data-do="centre" aria-label="Centre the chart" hidden>${ICONS.centre}</button><div class="read"></div></div></div>
   </div>
   <div class="panel">
@@ -118,6 +126,7 @@ function resize() {
     gauge.size($('.depth').getBoundingClientRect().width, g.height);
     strip.size(s.width, s.height);
   }
+  if (screen === 'tour') plot();
   if (after) {
     const m = after.canvas.parentElement!.getBoundingClientRect();
     after.size(m.width, m.height, save.big);
@@ -153,12 +162,11 @@ function show(s: Screen, html = '', cls = '') {
 }
 function title() {
   attract();
-  const n = MISSIONS.filter((m) => save.won[m.id]?.[save.level]).length,
-    fresh = !Object.keys(save.won).length; // a new player goes straight to the first shot
+  const fresh = !Object.keys(save.won).length; // a new player goes straight to the first shot
   show(
     'title',
     `<div class="hero"><h1>Submarine<br>Hunt</h1><p>One boat in dark water. You cannot see them. Listen, work out where they are, and shoot before they hear you.</p>
-    <div class="col">${fresh ? '<button class="main" data-do="first">Start</button><button data-do="missions">Missions</button>' : `<button class="main" data-do="missions">${n ? 'Continue' : 'Start'}</button>`}<button data-do="patrol">Quick patrol</button><button data-do="options">Settings</button><button data-do="help">How it works</button></div></div>`,
+    <div class="col">${fresh && !save.tour ? '<button class="main" data-do="first">Start</button><button data-do="tour">The long patrol</button><button data-do="missions">Missions</button>' : save.tour?.state === 'sea' ? `<button class="main" data-do="tour">Continue the long patrol</button><button data-do="missions">Missions</button>` : `<button class="main" data-do="tour">The long patrol</button><button data-do="missions">Missions</button>`}<button data-do="options">Settings</button><button data-do="help">How it works</button></div></div>`,
   );
 }
 function missions() {
@@ -244,8 +252,8 @@ function brief(m: Mission) {
   show(
     'brief',
     `<article><canvas width="360" height="200"></canvas><div class="txt"><h2>${m.name}</h2><h3>${m.idea}</h3>${m.brief.map((p) => `<p>${p}</p>`).join('')}
-    <ul>${m.goals.map((g) => `<li>${g.text}</li>`).join('')}</ul><p class="tip">${m.tip}</p>${levelPick(m)}
-    <div class="row"><button class="main" data-do="go">Begin</button>${m.id.startsWith('patrol') ? '<button data-do="patrol">Another patrol</button>' : ''}<button data-do="${m.id.startsWith('patrol') ? 'title' : 'missions'}">Back</button></div></div></article>`,
+    <ul>${m.goals.map((g) => `<li>${g.text}</li>`).join('')}</ul><p class="tip">${m.tip}</p>${m.id.startsWith('tour') ? waiting() : levelPick(m)}
+    <div class="row"><button class="main" data-do="go">Begin</button>${m.id.startsWith('patrol') ? '<button data-do="patrol">Another patrol</button>' : ''}<button data-do="${m.id.startsWith('tour') ? 'tour' : m.id.startsWith('patrol') ? 'title' : 'missions'}">Back</button></div></div></article>`,
   );
   thumb($('article canvas', page), m);
 }
@@ -254,9 +262,10 @@ function help() {
   <dl><dt style="color:${TEAL}">Teal is what you know</dt><dd>Each sound gives a direction, not a distance. A cloud shows every place it could be. Move across the sound and the cloud shrinks.</dd>
   <dt style="color:${AMBER}">The amber ring is your noise</dt><dd>A warship inside it could hear you. Slow down and it shrinks. Go below the cold line and it shrinks a lot.</dd>
   <dt style="color:${RED}">Red is what they know</dt><dd>You only see it afterwards, on the replay map. They never get to cheat: they know what they heard, saw or found with a ping, and nothing else.</dd></dl>
-  <p><b>Sounds by direction</b>, the strip above the chart, shows the same sounds from south round to south, newest at the top. Teal streaks are ships. Red dashes are pings, splashes and torpedoes.</p>
+  <p><b>Listening</b>, the strip above the chart, draws every sound by its direction, newest at the top. The pattern is the beat of the propeller: slow, broad bands are traders, quick, fine ticks are warships. Red dashes are pings, splashes and torpedoes. Tap a sound to choose it.</p>
   <p>A <b>ping</b> is a loud pulse that echoes off everything. You see them all, and they all hear it. Every third ping they hear brings another warship.</p>
   <p><b>Torpedoes</b> run to where the target should be, then listen for it. The number on the button is your chance to hit.</p>
+  <p><b>The long patrol</b> links six stops. Damage, torpedoes and tiredness stay with you, and a warship called the Kestrel follows. Its captain learns only from what enemy crews notice: which way you turn, how deep you hide, whether you drop decoys. Do something else, and it is wrong.</p>
   <p><b>Hiding:</b> the cold line, the seabed, wrecks and ice all help. A warship cannot find what is straight below it.</p>
   <p><b>Skip ahead</b> lets up to a minute pass in a few seconds. It stops at once when something needs you, and says what.</p>
   <h3>Keys</h3><p class="keys"><span><kbd>A</kbd><kbd>D</kbd> turn</span> <span><kbd>W</kbd><kbd>S</kbd> speed</span> <span><kbd>R</kbd><kbd>F</kbd> up and down</span> <span><kbd>Space</kbd> ping</span> <span><kbd>Enter</kbd> fire</span> <span><kbd>Q</kbd> decoy</span> <span><kbd>Tab</kbd> next target</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views</span> <span><kbd>X</kbd> skip ahead</span> <span><kbd>T</kbd> time</span> <span><kbd>P</kbd> pause</span> <span><kbd>M</kbd> mute</span></p>
@@ -293,9 +302,108 @@ function pause(on = !paused) {
   audio.quiet(on);
   if (on)
     modal(
-      `<h2>Paused</h2><p>${mission.name}, ${LEVELS[w.level.id].name}</p><div class="col"><button data-do="restart">Start again</button><button data-do="options2">Settings</button><button data-do="help2">How it works</button><button data-do="leave">Leave mission</button></div>`,
+      `<h2>Paused</h2><p>${mission.name}, ${LEVELS[w.level.id].name}</p>${w.tricks.length && w.boats.some((b) => b.rival) ? `<p class="note">The Kestrel knows: ${w.tricks.map((q) => `${q.saw} ${q.so}`).join(' ')}</p>` : ''}<div class="col"><button data-do="restart">Start again</button><button data-do="options2">Settings</button><button data-do="help2">How it works</button><button data-do="leave">Leave mission</button></div>`,
       'Resume',
     );
+}
+
+// --- The long patrol
+let hot = -1;
+/** Draws the patrol chart at the size it has on the page. */
+function plot() {
+  const c = $<HTMLCanvasElement>('.passage canvas', page),
+    t = save.tour;
+  if (!c || !t) return;
+  const b = c.parentElement!.getBoundingClientRect();
+  if (b.width < 10) return;
+  passage(c, t, b.width, b.height, hot).forEach((p, i) => {
+    const e = page.querySelector<HTMLElement>(`.passage [data-place="${i}"]`);
+    if (e) e.style.cssText = `left:${p.x}px;top:${p.y}px`;
+  });
+}
+const line = (q: Said) =>
+    `<p class="line">${face(q.who)}<span><b>${q.who === 'ravn' ? 'Captain Ravn' : CREW[q.who].name}</b>${esc(q.text)}</span></p>`,
+  bar = (name: string, v: number, max: number, text: string, bad = false) =>
+    `<div class="bar${bad ? ' bad' : ''}"><span>${name}</span><b>${text}</b><i><u style="width:${clamp(v / max, 0, 1) * 100}%"></u></i></div>`,
+  kestrel = () => {
+    const t = save.tour!,
+      l = t.met || t.leg ? tricks(t.habits) : [];
+    return `<div class="kestrel">${face('ravn')}<div><h3>The Kestrel, Captain Ravn</h3><p>${t.leg >= LEGS - 1 ? 'Waiting outside the harbour.' : t.lead <= 0 ? 'Right behind you. It will be at the next stop.${places(t).some((p) => p.kind === 'supply') ? ' Only the supply boat is safe.' : ''}' : t.met || t.leg < 2 ? `${['', 'One day', 'Two days', 'Three days', 'Four days'][t.lead] ?? 'Far'} behind you.` : 'It knows where you are going. Expect it at the next stop.'}</p>${l.length ? `<ul>${l.map((q) => `<li><b>${q.saw}</b> ${q.does} <em>${q.so}</em></li>`).join('')}</ul>` : `<p class="note">${t.leg ? 'Nothing learned about you yet.' : 'Watches what you do when you are attacked, and remembers it.'}</p>`}</div></div>`;
+  };
+/** On the briefing page: who else is coming. */
+function waiting() {
+  const t = save.tour;
+  if (!t || !place) return '';
+  return meets(t, place.kind) ? kestrel() : '';
+}
+function tourPage() {
+  const t = save.tour;
+  attract();
+  hot = -1;
+  if (!t) {
+    show(
+      'tour',
+      `<div class="setout"><div class="txt"><h2>The long patrol</h2><p>Six stops, from our harbour to the one where we are wanted. You choose the way. Damage, torpedoes and tired eyes come with you.</p><p>Behind you is the Kestrel. Its captain learns how you hide and how you run, so do not do the same thing twice.</p>${levelPick()}<p class="note">It takes about an hour, and is saved at every stop. ${save.level === 'hard' ? 'On Hard, losing the boat ends the patrol.' : 'If the boat is lost, you try that stop again.'}${save.homes ? ` You have come home ${save.homes === 1 ? 'once' : `${save.homes} times`}. Most sunk: ${save.best.toLocaleString('en')} tons.` : ''}</p><div class="row"><button class="main" data-do="setout">Set out</button><button data-do="title">Back</button></div></div>
+      <div class="crew">${save.tour === null ? newTour(1, 'easy').crew.map((c) => `<div class="mate">${face(c.id)}<div><b>${CREW[c.id].full}</b><span>${CREW[c.id].job}</span><p>${CREW[c.id].skill[0]}</p></div></div>`).join('') : ''}</div></div>`,
+      'start',
+    );
+    return;
+  }
+  const over = t.state !== 'sea',
+    l = over ? [] : places(t),
+    last = t.log[t.log.length - 1] ?? null,
+    said = over ? [] : talk({ ...t, last, met: t.met }),
+    crew = t.crew
+      .map((c) => {
+        const g = grade(c);
+        return `<div class="mate${c.hurt ? ' hurt' : ''}">${face(c.id, !!c.hurt)}<div><b>${CREW[c.id].full}</b><span>${CREW[c.id].job}<i class="pips" aria-label="Skill ${g} of 3">${[1, 2, 3].map((k) => `<u class="${k <= g ? 'on' : ''}"></u>`).join('')}</i></span><p>${c.hurt ? `Hurt. Back in ${c.hurt === 1 ? 'one stop' : `${c.hurt} stops`}, or sooner with sleep.` : CREW[c.id].skill[skill(c) - 1]}</p></div></div>`;
+      })
+      .join('');
+  const sea = `<div class="passage"><canvas aria-label="The patrol chart"></canvas>${l.map((_, i) => `<button class="pin" data-place="${i}" aria-label="${KINDS[l[i].kind].name}"></button>`).join('')}</div>`;
+  if (over) {
+    const home = t.state === 'home';
+    show(
+      'tour',
+      `<header><h2>${home ? 'Home' : 'The patrol is over'}</h2></header><div class="room">${sea}
+      <section class="end"><p class="verdict">${home ? rank(t) : 'The boat did not come back. The crew did: a trawler found the raft at dawn.'}</p>
+      <div class="sums"><p><b>${tons(t).toLocaleString('en')}</b> tons sunk</p><p><b>${t.log.reduce((a, s) => a + s.sunk, 0)}</b> ships</p><p><b>${t.day}</b> days</p></div>
+      ${home ? `${line({ who: 'sound', text: 'The whale came right up to the harbour wall. It stayed a minute, and then it went back out.' })}${line({ who: 'helm', text: 'I did not run out of chart.' })}${line({ who: 'ravn', text: t.sank ? 'We are all in the boats, and the water is cold. Well sailed.' : 'There will be another winter. Well sailed.' })}` : ''}
+      <div class="row"><button class="main" data-do="wipe">New patrol</button><button data-do="title">Title</button></div></section></div>`,
+      'done',
+    );
+    return;
+  }
+  const tired = worn(t);
+  show(
+    'tour',
+    `<header><button data-do="title">Back</button><h2>${t.leg ? 'Where next?' : 'Leaving harbour'}</h2><p>Day ${t.day}. Stop ${t.leg + 1} of ${LEGS}. ${LEVELS[t.level].name}.</p></header>
+    <div class="room">${sea}
+    <section class="next">${l
+      .map(
+        (p, i) =>
+          `<button class="go" data-place="${i}"><span class="n">${i + 1}</span><b>${KINDS[p.kind].name}</b><span class="does">${KINDS[p.kind].does}</span><span class="wat"><b>${WATERS[p.water].name}.</b> ${WATERS[p.water].text}</span><span class="gain">${KINDS[p.kind].gain}</span>${meets(t, p.kind) ? '<span class="warn">The Kestrel will be there</span>' : ''}</button>`,
+      )
+      .join('')}</section>
+    <section class="side"><div class="talk">${said.map(line).join('')}</div>
+      <div class="bars">${bar('Hull', t.hull, 100, `${t.hull}%`, t.hull < 50)}${bar('Crew', 100 - t.tired, 100, t.tired < 30 ? 'Fresh' : t.tired < 55 ? 'Steady' : tired < 0.5 ? 'Tired' : 'Worn out', tired > 0)}${bar('Torpedoes', t.torps, 10, String(t.torps), t.torps < 3)}${bar('Decoys', t.decoys, 5, String(t.decoys))}</div>
+      ${tired ? '<p class="note">A tired crew hears less and loads more slowly.</p>' : ''}
+      ${t.leg ? `<div class="rest"><button data-do="sleep"><b>Lie still and sleep</b><i>The crew rests. The Kestrel gains a day.</i></button><button data-do="mend"${t.hull >= 100 ? ' disabled' : ''}><b>Lie still and mend</b><i>Hull repairs. The Kestrel gains a day.</i></button></div>` : ''}
+      ${kestrel()}<div class="crew">${crew}</div><button class="quiet" data-do="giveup">End this patrol</button></section></div>`,
+  );
+}
+function lie(what: 'sleep' | 'mend') {
+  if (!save.tour) return;
+  restDay(save.tour, what);
+  store(save);
+  audio.play('creak', 0.2);
+  tourPage();
+}
+function choose(i: number) {
+  const t = save.tour,
+    p = t && places(t)[i];
+  if (!t || !p) return;
+  place = p;
+  brief(leg(t, p));
 }
 
 // --- Starting and ending
@@ -315,7 +423,9 @@ function attract() {
 function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
   mission = m;
   attractW = null;
-  w = new World(m, save.level, seed);
+  const t = onTour(m);
+  settled = false;
+  w = t ? new World(m, t.level, seed, fit(t)) : new World(m, save.level, seed);
   coach = new Coach(!!m.teach, touch);
   seen = rate = 0;
   quick = 0;
@@ -357,9 +467,30 @@ function begin(m: Mission, seed = 1 + Math.floor(Math.random() * 9999)) {
       'depth',
     );
   refresh();
+  if (t && place) {
+    const q = WATER_LINES[place.water];
+    later = [{ at: now + 5, ...q }];
+    if (meets(t, place.kind)) later.push({ at: now + 14, who: 'ravn', text: ravn(t.met, place.kind === 'gate', w.tricks, t.burned) });
+  } else later = [];
 }
+/** Lines that wait for a quiet moment. */
+let later: (Said & { at: number })[] = [];
+const onTour = (m: Mission) => (m.id.startsWith('tour') ? save.tour : null);
 /** Saves a win at once, in case the page is closed before the replay. */
 function keep() {
+  const tour = onTour(mission);
+  if (tour) {
+    if (!settled && w.result && place) {
+      settled = true;
+      told2 = settle(tour, place, w);
+      if (tour.state === 'home') {
+        save.homes++;
+        save.best = Math.max(save.best, tons(tour));
+      }
+      store(save);
+    }
+    return w.seals().reduce((a, b, i) => a | (b ? 1 << i : 0), 0);
+  }
   const bits = w.seals().reduce((a, b, i) => a | (b ? 1 << i : 0), 0);
   if (w.result?.won) {
     const o = (save.won[mission.id] ??= {});
@@ -370,17 +501,18 @@ function keep() {
 }
 function finish() {
   const won = !!w.result?.won,
-    bits = keep();
+    bits = keep(),
+    tour = onTour(mission);
   const list = (tale = moments(w)),
     i = MISSIONS.findIndex((m) => m.id === mission.id),
     next = won && i >= 0 && i < MISSIONS.length - 1,
     end = w.frames[w.frames.length - 1].t;
   show(
     'after',
-    `<section class="story"><h2>${won ? 'Mission complete' : w.you.sunk ? 'Boat lost' : 'Mission failed'}</h2><p class="verdict">${esc(verdict(w))}</p>
+    `<section class="story"><h2>${tour?.state === 'home' ? 'Home' : won ? 'Mission complete' : w.you.sunk ? 'Boat lost' : 'Mission failed'}</h2><p class="verdict">${esc(verdict(w))}</p>
     <div class="result">${seals(bits, true)}<span>${w.fired ? `${w.hits} of ${w.fired} torpedoes hit` : 'No torpedoes fired'}<br>${clock(w.t)} at sea, hull ${Math.round(w.you.hull)}%</span></div>
-    <h3>How it happened</h3><ol>${list.map((m, k) => `<li><button data-t="${m.t}" class="${m.tone}" data-k="${k}"><time>${clock(m.t)}</time><span>${esc(m.text)}${m.why ? `<i>${esc(m.why)}</i>` : ''}</span></button></li>`).join('')}</ol>
-    <div class="row">${next ? `<button class="main" data-mission="${MISSIONS[i + 1].id}">Next: ${MISSIONS[i + 1].name}</button><button data-do="retry">Again</button>` : `<button class="main" data-do="retry">Try again</button>`}<button data-do="${i < 0 ? 'title' : 'missions'}">${i < 0 ? 'Title' : 'Missions'}</button></div></section>
+    ${tour && told2.length ? `<ul class="news">${told2.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}<h3>How it happened</h3><ol>${list.map((m, k) => `<li><button data-t="${m.t}" class="${m.tone}" data-k="${k}"><time>${clock(m.t)}</time><span>${esc(m.text)}${m.why ? `<i>${esc(m.why)}</i>` : ''}</span></button></li>`).join('')}</ol>
+    <div class="row">${tour ? (w.you.sunk ? (tour.state === 'lost' ? '<button class="main" data-do="tour">The end of the patrol</button>' : '<button class="main" data-do="again">Try again</button><button data-do="tour">Back to the chart</button>') : `<button class="main" data-do="tour">${tour.state === 'home' ? 'Come home' : 'Back to the chart'}</button>`) : `${next ? `<button class="main" data-mission="${MISSIONS[i + 1].id}">Next: ${MISSIONS[i + 1].name}</button><button data-do="retry">Again</button>` : `<button class="main" data-do="retry">Try again</button>`}<button data-do="${i < 0 ? 'title' : 'missions'}">${i < 0 ? 'Title' : 'Missions'}</button>`}</div></section>
     <section class="replay"><div class="stagemap"><canvas></canvas><p class="key"><span style="color:${TEAL}">What you knew</span><span style="color:${RED}">What they thought</span><span style="color:${AMBER}">Your noise</span></p></div><p class="tale" aria-live="polite"></p>
     <div class="scrub"><button class="round" data-do="play" aria-label="Play">${ICONS.play}</button><input type="range" min="0" max="${end}" step="0.5" value="0" aria-label="Time"><output>0:00</output></div></section>`,
   );
@@ -515,6 +647,29 @@ const act: Record<string, () => void> = {
   patrol: () =>
     brief(patrol(save.patrols + 1 + (mission.id === `patrol-${save.patrols + 1}` ? 1 + Math.floor(Math.random() * 900) : 0))),
   go: () => begin(mission),
+  tour: () => tourPage(),
+  setout: () => {
+    save.tour = newTour(1 + Math.floor(Math.random() * 99999), save.level);
+    store(save);
+    tourPage();
+  },
+  sleep: () => lie('sleep'),
+  mend: () => lie('mend'),
+  giveup: () =>
+    modal(
+      '<h2>End this patrol?</h2><p>The track on the chart is wiped, and the next patrol starts in the harbour.</p><div class="col"><button data-do="wipe">End it</button></div>',
+      'Keep going',
+    ),
+  wipe: () => {
+    $('.modal')?.remove();
+    save.tour = null;
+    store(save);
+    tourPage();
+  },
+  again: () => {
+    if (save.tour) save.tour.tries++;
+    begin(mission);
+  },
   first: () => begin(MISSIONS[0]),
   retry: () => begin(mission),
   shut: () => {
@@ -533,6 +688,7 @@ const act: Record<string, () => void> = {
     paused = false;
     $('.modal')?.remove();
     if (mission.id.startsWith('patrol')) title();
+    else if (onTour(mission)) tourPage();
     else {
       attract();
       missions();
@@ -580,8 +736,10 @@ ui.addEventListener('click', (e) => {
     save.level = d.level as LevelId;
     store(save);
     if (screen === 'missions') missions();
+    else if (screen === 'tour') tourPage();
     else brief(mission);
-  } else if (d.mission) {
+  } else if (d.place) choose(+d.place);
+  else if (d.mission) {
     if (screen === 'after') attract();
     brief(missionById(d.mission));
   } else if (d.t) {
@@ -596,6 +754,17 @@ ui.addEventListener('click', (e) => {
     refresh();
   }
 });
+// Pointing at a choice marks it on the chart
+for (const ev of ['pointerover', 'focusin'])
+  ui.addEventListener(ev, (e) => {
+    if (screen !== 'tour') return;
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-place]'),
+      i = b ? +b.dataset.place! : hot;
+    if (i === hot) return;
+    hot = i;
+    for (const q of page.querySelectorAll<HTMLElement>('.go')) q.classList.toggle('hot', +q.dataset.place! === hot);
+    plot();
+  });
 ui.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement,
     o = t.dataset.opt;
@@ -753,7 +922,7 @@ chart.canvas.addEventListener(
 );
 const depthTo = (e: PointerEvent) => {
   const d = gauge.depth(e.clientY - gauge.canvas.getBoundingClientRect().top),
-    L = w.plan.sea.layer,
+    L = w.sea.layerAt(w.you.x, w.you.z),
     s = d < 22 ? SCOPE : L && Math.abs(d - L) < 7 ? L + 12 : Math.round(d / 5) * 5;
   halt();
   w.setDepth(s);
@@ -789,6 +958,14 @@ $('.over').addEventListener(
   { passive: false },
 );
 
+$('.strip').addEventListener('click', (e) => {
+  const id = strip.near(w, (e as MouseEvent).clientX - $('.strip').getBoundingClientRect().left);
+  if (!id) return;
+  chart.picked = id;
+  audio.play('tick');
+  refresh();
+});
+
 // --- What the crew says
 /** Phones have one line for words, under the picture. Bigger screens have room for a few. */
 const slim = matchMedia('(max-width: 760px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
@@ -801,6 +978,8 @@ interface Line {
   key: string;
   parts: Map<number, string>;
 }
+/** Who is talking, on a long patrol. */
+let voice: CrewId | 'ravn' | '' = '';
 let lines: Line[] = [];
 /** Lines with the same key take each other's place, so the crew never says the same thing twice in a row. */
 function note(text: string, tone = 'bone', secs = 7, key = '', part?: [number, string], sum?: (p: string[]) => string) {
@@ -821,6 +1000,8 @@ function note(text: string, tone = 'bone', secs = 7, key = '', part?: [number, s
   q.at = now;
   q.end = now + secs;
   q.el.className = tone;
+  if (voice) q.el.dataset.who = voice === 'ravn' ? 'Ravn' : CREW[voice].name;
+  else delete q.el.dataset.who;
   if (q.el.textContent !== text) q.el.textContent = text;
   lines.push(q);
   if (l.lastElementChild !== q.el) l.append(q.el);
@@ -886,6 +1067,7 @@ function hear(e: Event) {
   let tone = 'bone',
     say = true,
     key = '';
+  voice = onTour(mission) ? (SPEAKER[e.kind] ?? '') : '';
   switch (e.kind) {
     case 'heard':
     case 'fixed':
@@ -1011,6 +1193,15 @@ function hear(e: Event) {
       arc(AMBER, 'Mine', 0.2);
       audio.play('chain', 0.5, rel);
       break;
+    case 'weather':
+      tone = 'amber';
+      key = 'weather';
+      break;
+    case 'rival':
+      tone = 'amber';
+      scare(0.5);
+      if (e.id) chart.picked ||= e.id;
+      break;
     case 'decoy':
       audio.play('decoy');
       break;
@@ -1024,6 +1215,7 @@ function hear(e: Event) {
       break;
   }
   if (say) note(e.text, tone, key === 'hurt' ? 12 : tone === 'red' ? 8 : 6, key);
+  voice = '';
 }
 /** Worth a word: warships, and the ship you have chosen. */
 const matters = (id?: number) => {
@@ -1070,7 +1262,7 @@ function refresh() {
           ? ` <em>${w.boats.filter((b) => b.target && b.sunk).length} of ${g.need}</em>`
           : g.kind === 'rescue'
             ? ` <em>${w.saved} of ${g.need}</em>`
-            : g.kind === 'reach'
+            : g.kind === 'reach' || g.kind === 'home'
               ? ` <em>${far(Math.max(0, Math.hypot(g.x - y.x, g.z - y.z) - g.r))}</em>`
               : g.kind === 'slip' && on
                 ? ` <em>${w.slipped > 0 ? 'Nobody is on to you' : 'They are still hunting'}</em>`
@@ -1083,6 +1275,8 @@ function refresh() {
     if (k.mine && at)
       slip.push(`<p class="on">Torpedo <em>${at > w.t + 0.5 ? `${Math.ceil(at - w.t)} s to run` : 'any moment now'}</em></p>`);
   }
+  if (w.squall > 0.4)
+    slip.push(`<p class="on">${w.plan.sea.ice ? 'The ice is grinding' : 'Rain above'} <em>nobody hears far</em></p>`);
   if (w.holding) slip.push(`<p class="on hold">Hold still <em>${Math.ceil(20 - w.holding)}</em></p>`);
   put('.goals', slip.join(''));
   const noisy = w.heardAt();
@@ -1218,6 +1412,13 @@ function advance(real: number, draw = true) {
       w.rudder = turn;
       if (turn) halt();
       if (wantScope && w.canScope) setView('scope');
+      // The crew talks when there is nothing more pressing to say
+      if (later.length && now > later[0].at && !coach.text && !lines.some((q) => q.tone === 'red' || q.tone === 'amber')) {
+        const q = later.shift()!;
+        voice = q.who;
+        note(q.text, q.who === 'ravn' ? 'amber' : 'bone', 9);
+        voice = '';
+      }
     }
     if (live) {
       const was = quick;
@@ -1348,7 +1549,7 @@ function advance(real: number, draw = true) {
       chart.top = $('.read').offsetHeight;
       chart.draw(w, now, real);
       gauge.draw(w, real);
-      strip.draw(w);
+      strip.draw(w, chart.picked);
     }
   });
 }
