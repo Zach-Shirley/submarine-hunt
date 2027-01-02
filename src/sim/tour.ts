@@ -268,7 +268,8 @@ export function leg(t: Tour, p: Place): Mission {
             [1300, -1600],
             [1400, -800],
           ],
-      supply ? 0 : 60,
+      supply ? 0 : 75,
+      0.5,
     );
     m.goals = [
       {
@@ -339,10 +340,10 @@ export function leg(t: Tour, p: Place): Mission {
           ? [at(1000, -1200), at(-1200, -1700), at(1200, -1900)]
           : [at(300, -200), at(-900, -500), at(800, -900)],
       loop: true,
-      pings: 60,
+      pings: p.kind === 'rafts' ? 90 : 60,
       rival: true,
       slips: true,
-      load: t.met ? 1 : 0.6,
+      load: t.met && p.kind !== 'rafts' ? 1 : 0.5,
     });
   if (p.water === 'ice') {
     // Surface ships stay in the open water; under the roof only a submarine can follow
@@ -359,12 +360,12 @@ export function leg(t: Tour, p: Place): Mission {
       foes.length = 0;
       foes.push({
         kind: 'hunter',
-        ...spot(-500, -250),
+        ...spot(-700, -450),
         v: 4,
         depth: 85,
-        torps: late ? 4 : 2,
+        torps: late ? 2 : 1,
         loop: true,
-        route: [at(700, -150), at(-700, -250)],
+        route: [at(800, -350), at(-800, -500)],
       });
       m.brief[0] = 'A way through under the ice. Another submarine guards it. Slip past to the open water.';
     }

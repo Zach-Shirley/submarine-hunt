@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node tests/sim.ts",
+    "test": "node tests/sim.ts && node tests/tours.ts",
     "missions": "node tools/run-missions.ts",
     "test:browser": "node tests/browser.ts"
   },
