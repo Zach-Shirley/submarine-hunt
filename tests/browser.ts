@@ -183,12 +183,101 @@ if (all) {
   await p.close();
   console.log('ok  every mission draws');
 }
+// The long patrol, by its buttons: every page at every size, a loss, a reload and the way home
+if (all || process.env.ONLY === 'tour') {
+  for (const [w, h] of [
+    [1440, 900],
+    [390, 844],
+    [844, 390],
+    [360, 640],
+    [667, 375],
+  ]) {
+    const p = await open(w, h, w < 1000),
+      click = (sel: string) => p.evaluate((q) => document.querySelector<HTMLElement>(q)!.click(), sel),
+      tour = () => hunt(p, 'JSON.parse(JSON.stringify(h.tour))');
+    await fits(p, `title at ${w}`);
+    await click('[data-do=tour]');
+    await fits(p, `setting out at ${w}`);
+    await click('[data-do=setout]');
+    await fits(p, `harbour at ${w}`);
+    assert.equal(await p.locator('.go').count(), 2, 'two ways out of the harbour');
+    // The numbers on the chart are buttons too, and lie on the chart
+    const pins = await p.evaluate(() => {
+      const c = document.querySelector('.passage')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.pin')].every((q) => {
+        const r = q.getBoundingClientRect(),
+          x = r.x + r.width / 2,
+          y = r.y + r.height / 2;
+        return x > c.left && x < c.right && y > c.top && y < c.bottom;
+      });
+    });
+    assert.ok(pins, `choices lie on the chart at ${w}`);
+    await click('.pin');
+    await fits(p, `patrol briefing at ${w}`);
+    await click('[data-do=go]');
+    assert.equal(await hunt(p, 'h.screen'), 'game');
+    // Lose the boat: nothing changes, and the stop can be tried again
+    const before = await tour();
+    await hunt(p, "(h.world.you.sunk ||= h.world.t || 1, h.world.end(false, 'Lost.'))");
+    await hunt(p, 'h.skip(20)');
+    assert.equal(await hunt(p, 'h.screen'), 'after');
+    await fits(p, `lost boat at ${w}`);
+    assert.deepEqual(await tour(), before);
+    await click('[data-do=again]');
+    assert.equal(await hunt(p, 'h.screen'), 'game', 'the stop starts again');
+    await hunt(p, "(h.world.you.hull = 61, h.world.end(true, 'Done.'), h.skip(20))");
+    assert.equal(await hunt(p, 'h.screen'), 'after');
+    await fits(p, `stop won at ${w}`);
+    const t = await tour();
+    assert.equal(t.leg, 1);
+    assert.equal(t.hull, 61);
+    // Closing the page here loses nothing
+    await p.reload();
+    await p.waitForSelector('.hero');
+    await p.waitForFunction(() => !document.querySelector('#load'));
+    assert.deepEqual(await tour(), t, 'the patrol is still there after a reload');
+    await click('[data-do=tour]');
+    await fits(p, `second stop at ${w}`);
+    await click('[data-do=sleep]');
+    assert.ok((await tour()).day === t.day + 1, 'a day lying still passes');
+    for (let i = 0; i < 5; i++) {
+      await click('.go');
+      await click('[data-do=go]');
+      await hunt(p, "(h.skip(1), h.world.end(true, 'Done.'), h.skip(20))");
+      await click('.row [data-do=tour]');
+    }
+    assert.equal((await tour()).state, 'home');
+    assert.match(await p.innerText('.end'), /tons sunk/);
+    await fits(p, `home at ${w}`);
+    await click('[data-do=wipe]');
+    assert.equal(await tour(), null, 'a new patrol can start');
+    await p.close();
+    console.log(`ok  the long patrol at ${w} x ${h}`);
+  }
+  // Every kind of water draws, outside, inside and through the periscope
+  const p = await open(1024, 600);
+  for (const water of ['line', 'slope', 'squalls', 'storm', 'echo', 'ice', 'open']) {
+    const at = await hunt(
+      p,
+      `(() => { for (let seed = 1; seed < 90; seed++) for (let leg = 2; leg < 5; leg++) { const i = h.places({ seed, leg }).findIndex((q) => q.water === '${water}'); if (i >= 0) return { seed, leg, i }; } })()`,
+    );
+    await hunt(p, `h.stop({ seed: ${at.seed}, leg: ${at.leg}, lead: 2, met: 1, hull: 90 }, ${at.i})`);
+    await hunt(p, `h.skip(${water === 'squalls' || water === 'ice' ? 58 : 20})`);
+    for (const v of ['room', 'outside', 'scope']) {
+      await hunt(p, `h.setView('${v}')`);
+      await p.waitForTimeout(600);
+      await p.screenshot({ path: `shots/water-${water}-${v}.png` });
+    }
+  }
+  await p.close();
+  console.log('ok  every kind of water draws');
+}
 for (const [w, h] of [
   [375, 812],
   [812, 375],
   [768, 1024],
 ]) {
-  if (process.env.ONLY === 'away') break;
+  if (process.env.ONLY && process.env.ONLY !== 'touch') break;
   const p = await open(w, h, true);
   await fits(p, `title at ${w}`);
   await p.tap('[data-do=missions]');

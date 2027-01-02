@@ -128,7 +128,7 @@ export function talk(o: {
     // The last stop ties each story up
     k = o.leg >= 5 ? 5 : o.leg % 5;
   if (o.lead <= 0 && o.met > 0 && o.leg < 5)
-    say(out[0].who === 'sound' ? 'helm' : 'sound', 'The bent blade again, far behind us. The Kestrel is close.');
+    say(out[0].who === 'sound' ? 'helm' : 'sound', 'The bent blade again, behind us. The Kestrel is close.');
   else say(who, TALES[who][k]);
   return out;
 }

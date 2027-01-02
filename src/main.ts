@@ -181,7 +181,7 @@ function title() {
   show(
     'title',
     `<div class="hero"><h1>Submarine<br>Hunt</h1><p>One boat in dark water. You cannot see them. Listen, work out where they are, and shoot before they hear you.</p>
-    <div class="col">${fresh && !save.tour ? '<button class="main" data-do="first">Start</button><button data-do="tour">The long patrol</button><button data-do="missions">Missions</button>' : save.tour?.state === 'sea' ? `<button class="main" data-do="tour">Continue the long patrol</button><button data-do="missions">Missions</button>` : `<button class="main" data-do="tour">The long patrol</button><button data-do="missions">Missions</button>`}<button data-do="options">Settings</button><button data-do="help">How it works</button></div></div>`,
+    <div class="col">${fresh && !save.tour ? '<button class="main" data-do="first">Start</button><button data-do="tour">The long patrol</button><button data-do="missions">Missions</button>' : save.tour?.state === 'sea' ? `<button class="main" data-do="tour">Continue the long patrol</button><button data-do="missions">Missions</button>` : `<button class="main" data-do="tour">The long patrol</button><button data-do="missions">Missions</button>`}<button data-do="options">Settings</button><button data-do="help">How it works</button></div>${full()}</div>`,
   );
 }
 function missions() {
@@ -317,10 +317,20 @@ function pause(on = !paused) {
   audio.quiet(on);
   if (on)
     modal(
-      `<h2>Paused</h2><p>${mission.name}, ${LEVELS[w.level.id].name}</p>${w.tricks.length && w.boats.some((b) => b.rival) ? `<p class="note">The Kestrel knows: ${w.tricks.map((q) => `${q.saw} ${q.so}`).join(' ')}</p>` : ''}<div class="col"><button data-do="restart">Start again</button><button data-do="options2">Settings</button><button data-do="help2">How it works</button><button data-do="leave">Leave mission</button></div>`,
+      `<h2>Paused</h2><p>${mission.name}, ${LEVELS[w.level.id].name}</p>${w.tricks.length && w.boats.some((b) => b.rival) ? `<p class="note">The Kestrel knows: ${w.tricks.map((q) => `${q.saw} ${q.so}`).join(' ')}</p>` : ''}<div class="col"><button data-do="restart">Start again</button><button data-do="options2">Settings</button><button data-do="help2">How it works</button><button data-do="leave">Leave mission</button></div>${full()}`,
       'Resume',
     );
 }
+
+/** Some phones have no full screen for pages, so the button is not shown there. */
+const full = () =>
+  document.fullscreenEnabled
+    ? `<button class="quiet full" data-do="full">${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>`
+    : '';
+document.addEventListener('fullscreenchange', () => {
+  const b = $('.full');
+  if (b) b.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
+});
 
 // --- The long patrol
 let hot = -1;
@@ -676,6 +686,8 @@ const act: Record<string, () => void> = {
   patrol: () =>
     brief(patrol(save.patrols + 1 + (mission.id === `patrol-${save.patrols + 1}` ? 1 + Math.floor(Math.random() * 900) : 0))),
   go: () => begin(mission),
+  full: () =>
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
   tour: () => tourPage(),
   setout: () => {
     save.tour = newTour(1 + Math.floor(Math.random() * 99999), save.level);
@@ -1617,6 +1629,16 @@ window.hunt = {
   begin: (id: string, level: LevelId = 'easy', seed = 1) => {
     save.level = level;
     begin(missionById(id), seed);
+  },
+  /** Puts the boat at one stop of a patrol. */
+  stop: (o: object, i: number, seed = 1) => {
+    save.tour = { ...newTour(1, 'easy'), ...o };
+    place = places(save.tour)[i];
+    begin(leg(save.tour, place), seed);
+  },
+  places: (o: object) => places({ ...newTour(1, 'easy'), ...o }),
+  get tour() {
+    return save.tour;
   },
   get dread() {
     return dread;

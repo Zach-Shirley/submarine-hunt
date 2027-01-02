@@ -675,6 +675,12 @@ button:disabled {
   display: grid;
   gap: 6px;
 }
+.txt .kestrel li {
+  padding: 0;
+}
+.txt .kestrel li::before {
+  display: none;
+}
 .kestrel li b {
   color: #f5bd6c;
 }
@@ -723,7 +729,9 @@ button:disabled {
   border-color: #f0c9a0;
 }
 button.quiet {
+  min-height: 44px;
   justify-self: start;
+  align-self: start;
   background: none;
   border-color: transparent;
   color: var(--dim);
