@@ -398,7 +398,7 @@ function tourPage() {
     const home = t.state === 'home';
     show(
       'tour',
-      `<header><h2>${home ? 'Home' : 'The patrol is over'}</h2></header><div class="desk">${sea}
+      `<header><h2>${home ? 'Home' : 'The patrol is over'}</h2></header><div class="planroom">${sea}
       <section class="end"><p class="verdict">${home ? rank(t) : 'The boat did not come back. The crew did: a trawler found the raft at dawn.'}</p>
       <div class="sums"><p><b>${tons(t).toLocaleString('en')}</b> tons sunk</p><p><b>${t.log.reduce((a, s) => a + s.sunk, 0)}</b> ships</p><p><b>${t.day}</b> days</p></div>
       ${home ? `${line({ who: 'sound', text: 'The whale came right up to the harbour wall. It stayed a minute, and then it went back out.' })}${line({ who: 'helm', text: 'I did not run out of chart.' })}${line({ who: 'ravn', text: t.sank ? 'We are all in the boats, and the water is cold. Well sailed.' : 'There will be another winter. Well sailed.' })}` : ''}
@@ -411,7 +411,7 @@ function tourPage() {
   show(
     'tour',
     `<header><button data-do="title">Back</button><h2>${t.leg ? 'Where next?' : 'Leaving harbour'}</h2><p>Day ${t.day}. Stop ${t.leg + 1} of ${LEGS}. ${LEVELS[t.level].name}.</p></header>
-    <div class="desk">${sea}
+    <div class="planroom">${sea}
     <section class="ways">${l
       .map(
         (p, i) =>

@@ -473,7 +473,7 @@ kbd {
 .tour header p {
   color: var(--dim);
 }
-.desk {
+.planroom {
   display: grid;
   grid-template: auto 1fr / minmax(0, 1.7fr) minmax(320px, 1fr);
   grid-template-areas: 'map side' 'ways side';
@@ -786,7 +786,7 @@ button.quiet {
   color: #f0c9a0;
 }
 @media (max-width: 1100px) and (orientation: portrait), (max-width: 760px) {
-  .desk {
+  .planroom {
     grid-template: auto / minmax(0, 1fr);
     grid-template-areas: 'map' 'ways' 'side';
   }
@@ -824,7 +824,7 @@ button.quiet {
   .tour header h2 {
     font-size: 1.8em;
   }
-  .desk {
+  .planroom {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     gap: 12px 16px;
   }

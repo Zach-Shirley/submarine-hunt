@@ -31,6 +31,13 @@ async function open(width: number, height: number, touch = false) {
 async function fits(p: Page, where: string) {
   const bad = await p.evaluate(() => {
     const out: string[] = [];
+    // The chart is the game: it must be there, and large
+    if ((window as any).hunt.screen === 'game') {
+      const c = document.querySelector('.chart')!.getBoundingClientRect(),
+        top = document.elementFromPoint(c.x + c.width / 2, c.y + c.height * 0.6);
+      if (c.width * c.height < innerWidth * innerHeight * 0.2) out.push(`the chart is only ${c.width} x ${c.height}`);
+      if (!top?.closest('.chart')) out.push('something covers the chart');
+    }
     if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page is wider than the screen');
     for (const b of document.querySelectorAll<HTMLElement>('button, .coach, .goals, .read')) {
       const r = b.getBoundingClientRect();
@@ -216,6 +223,8 @@ if (all || process.env.ONLY === 'tour') {
     await fits(p, `patrol briefing at ${w}`);
     await click('[data-do=go]');
     assert.equal(await hunt(p, 'h.screen'), 'game');
+    await hunt(p, 'h.skip(3)');
+    await fits(p, `patrol game at ${w}`);
     // Lose the boat: nothing changes, and the stop can be tried again
     const before = await tour();
     await hunt(p, "(h.world.you.sunk ||= h.world.t || 1, h.world.end(false, 'Lost.'))");
